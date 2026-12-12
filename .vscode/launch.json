@@ -12,6 +12,15 @@
       "internalConsoleOptions": "neverOpen"
     },
     {
+      "type": "extensionHost",
+      "request": "launch",
+      "name": "MetaMerge: VS Code 拡張起動 (Extension Host)",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/vscode-extension"
+      ],
+      "preLaunchTask": "MetaMerge: Build frontend"
+    },
+    {
       "type": "chrome",
       "request": "launch",
       "name": "MetaMerge: Web (Chrome) でデバッグ起動",

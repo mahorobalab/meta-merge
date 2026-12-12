@@ -1,0 +1,25 @@
+{
+  "name": "metamerge-vscode",
+  "displayName": "MetaMerge",
+  "description": "Local-first high-performance file & folder diff/merge tool with semantic comparison inside VS Code.",
+  "version": "0.1.0",
+  "publisher": "mahorobalab",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onCommand:metamerge.open"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "metamerge.open",
+        "title": "MetaMerge: Open Diff & Merge"
+      }
+    ]
+  }
+}

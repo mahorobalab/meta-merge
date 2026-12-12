@@ -8,7 +8,7 @@ export default defineConfig({
   clearScreen: false,
   server: {
     port: 5173,
-    strictPort: true,
+    strictPort: false,
   },
   test: {
     globals: true,

@@ -13,10 +13,17 @@
         "background": {
           "activeOnStart": true,
           "beginsPattern": ".*(vite|VITE).*",
-          "endsPattern": ".*Local:.*http://localhost:5173.*"
+          "endsPattern": ".*Local:.*http://localhost:\\d+.*"
         }
       },
       "label": "npm: dev"
+    },
+    {
+      "type": "npm",
+      "script": "build",
+      "label": "MetaMerge: Build frontend",
+      "group": "build",
+      "problemMatcher": []
     },
     {
       "type": "shell",
