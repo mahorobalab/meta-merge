@@ -136,6 +136,7 @@ export const FileDiffWorkspace: React.FC<FileDiffWorkspaceProps> = ({
               readOnly: rightFile.readOnly ?? false,
               originalEditable: !(leftFile.readOnly ?? false),
               renderSideBySide,
+              useInlineViewWhenSpaceIsLimited: false,
               ignoreTrimWhitespace,
               automaticLayout: true,
               fontSize: fontSize ?? 13,

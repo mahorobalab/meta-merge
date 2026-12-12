@@ -26,7 +26,7 @@ function buildWebviewHtml(webview, distDir) {
   const distUri = webview.asWebviewUri(vscode.Uri.file(distDir)).toString().replace(/\/$/, '');
 
   html = html
-    .replace(/(src|href)="\/(?!\/)/g, `$1="${distUri}/`)
+    .replace(/(src|href)="\.?\/(?!\/)/g, `$1="${distUri}/`)
     .replace(
       '<head>',
       `<head>\n    <base href="${distUri}/" />\n    <script>window.__METAMERGE_VSCODE__ = true;</script>`
