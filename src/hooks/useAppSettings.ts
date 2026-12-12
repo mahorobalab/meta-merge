@@ -41,6 +41,15 @@ export function useAppSettings() {
     );
   }, []);
 
+  const updatePrediff = useCallback((patch: Partial<MetaMergeSettings['prediff']>) => {
+    setSettings((prev) =>
+      sanitizeSettings({
+        ...prev,
+        prediff: { ...prev.prediff, ...patch },
+      })
+    );
+  }, []);
+
   const updateEditor = useCallback((patch: Partial<MetaMergeSettings['editor']>) => {
     setSettings((prev) =>
       sanitizeSettings({
@@ -64,6 +73,7 @@ export function useAppSettings() {
     updateGeneral,
     updateCompare,
     updateFolder,
+    updatePrediff,
     updateEditor,
     replaceSettings,
     resetSettings: handleResetSettings,

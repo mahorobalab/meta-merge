@@ -1,4 +1,5 @@
 import type { NormalizeOptions } from './textNormalizer';
+import type { PrediffFilterOptions, RegexReplaceRule } from './prediffFilters';
 
 export const SETTINGS_STORAGE_KEY = 'metamerge_settings';
 export const SETTINGS_SCHEMA_VERSION = 1;
@@ -26,6 +27,14 @@ export interface MetaMergeSettings {
     compareMethod: FolderCompareMethod;
     respectGitIgnore: boolean;
     ignorePatterns: string[];
+  };
+  prediff: {
+    ignoreCommentsC: boolean;
+    ignoreLeadingLineNumbers: boolean;
+    ignoreColumnsSpec: string;
+    ignoreFieldsCommaSpec: string;
+    ignoreFieldsTabSpec: string;
+    regexReplaceRules: RegexReplaceRule[];
   };
   editor: {
     renderWhitespace: RenderWhitespaceOption;
@@ -62,6 +71,14 @@ export const DEFAULT_SETTINGS: MetaMergeSettings = {
     compareMethod: 'content',
     respectGitIgnore: true,
     ignorePatterns: [...DEFAULT_IGNORE_PATTERNS],
+  },
+  prediff: {
+    ignoreCommentsC: false,
+    ignoreLeadingLineNumbers: false,
+    ignoreColumnsSpec: '',
+    ignoreFieldsCommaSpec: '',
+    ignoreFieldsTabSpec: '',
+    regexReplaceRules: [],
   },
   editor: {
     renderWhitespace: 'selection',
@@ -108,6 +125,21 @@ export function sanitizeIgnorePatterns(patterns: unknown): string[] {
   return cleaned;
 }
 
+export function sanitizeRegexRules(rules: unknown): RegexReplaceRule[] {
+  if (!Array.isArray(rules)) return [];
+  const cleaned: RegexReplaceRule[] = [];
+  for (const item of rules) {
+    if (!isRecord(item)) continue;
+    if (typeof item.pattern !== 'string') continue;
+    cleaned.push({
+      enabled: typeof item.enabled === 'boolean' ? item.enabled : true,
+      pattern: item.pattern,
+      replacement: typeof item.replacement === 'string' ? item.replacement : '',
+    });
+  }
+  return cleaned;
+}
+
 /**
  * Sanitizes any untrusted/partial input into a guaranteed valid, non-contradictory MetaMergeSettings object.
  */
@@ -118,6 +150,7 @@ export function sanitizeSettings(raw: unknown): MetaMergeSettings {
       general: { ...DEFAULT_SETTINGS.general },
       compare: { ...DEFAULT_SETTINGS.compare },
       folder: { ...DEFAULT_SETTINGS.folder, ignorePatterns: [...DEFAULT_SETTINGS.folder.ignorePatterns] },
+      prediff: { ...DEFAULT_SETTINGS.prediff, regexReplaceRules: [] },
       editor: { ...DEFAULT_SETTINGS.editor },
     };
   }
@@ -125,6 +158,7 @@ export function sanitizeSettings(raw: unknown): MetaMergeSettings {
   const rawGeneral = isRecord(raw.general) ? raw.general : {};
   const rawCompare = isRecord(raw.compare) ? raw.compare : {};
   const rawFolder = isRecord(raw.folder) ? raw.folder : {};
+  const rawPrediff = isRecord(raw.prediff) ? raw.prediff : {};
   const rawEditor = isRecord(raw.editor) ? raw.editor : {};
 
   return {
@@ -148,12 +182,39 @@ export function sanitizeSettings(raw: unknown): MetaMergeSettings {
           ? sanitizeIgnorePatterns(rawFolder.ignorePatterns)
           : [...DEFAULT_SETTINGS.folder.ignorePatterns],
     },
+    prediff: {
+      ignoreCommentsC: pickBool(rawPrediff.ignoreCommentsC, DEFAULT_SETTINGS.prediff.ignoreCommentsC),
+      ignoreLeadingLineNumbers: pickBool(
+        rawPrediff.ignoreLeadingLineNumbers,
+        DEFAULT_SETTINGS.prediff.ignoreLeadingLineNumbers
+      ),
+      ignoreColumnsSpec: typeof rawPrediff.ignoreColumnsSpec === 'string' ? rawPrediff.ignoreColumnsSpec.trim() : '',
+      ignoreFieldsCommaSpec:
+        typeof rawPrediff.ignoreFieldsCommaSpec === 'string' ? rawPrediff.ignoreFieldsCommaSpec.trim() : '',
+      ignoreFieldsTabSpec:
+        typeof rawPrediff.ignoreFieldsTabSpec === 'string' ? rawPrediff.ignoreFieldsTabSpec.trim() : '',
+      regexReplaceRules: sanitizeRegexRules(rawPrediff.regexReplaceRules),
+    },
     editor: {
       renderWhitespace: pickEnum(rawEditor.renderWhitespace, VALID_RENDER_WHITESPACE, DEFAULT_SETTINGS.editor.renderWhitespace),
       wordWrap: pickEnum(rawEditor.wordWrap, VALID_WORD_WRAP, DEFAULT_SETTINGS.editor.wordWrap),
       tabSize: pickEnum(rawEditor.tabSize, VALID_TAB_SIZES, DEFAULT_SETTINGS.editor.tabSize),
       minimap: pickBool(rawEditor.minimap, DEFAULT_SETTINGS.editor.minimap),
     },
+  };
+}
+
+/**
+ * Pure mapper from MetaMergeSettings to PrediffFilterOptions.
+ */
+export function buildPrediffOptions(settings: MetaMergeSettings): PrediffFilterOptions {
+  return {
+    ignoreCommentsC: settings.prediff.ignoreCommentsC,
+    ignoreLeadingLineNumbers: settings.prediff.ignoreLeadingLineNumbers,
+    ignoreColumnsSpec: settings.prediff.ignoreColumnsSpec,
+    ignoreFieldsCommaSpec: settings.prediff.ignoreFieldsCommaSpec,
+    ignoreFieldsTabSpec: settings.prediff.ignoreFieldsTabSpec,
+    regexReplaceRules: settings.prediff.regexReplaceRules,
   };
 }
 

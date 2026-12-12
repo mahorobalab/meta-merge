@@ -1,17 +1,20 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowLeft,
   ChevronDown,
   ChevronUp,
+  ChevronRight,
   Undo2,
   Redo2,
   Scissors,
   Copy,
   ClipboardPaste,
   CheckSquare,
+  Wand2,
 } from 'lucide-react';
 import { useTranslation } from '../i18n/I18nContext';
+import type { EditorScriptId } from '../utils/editorScripts';
 import './DiffContextMenu.css';
 
 export interface DiffContextMenuProps {
@@ -32,6 +35,7 @@ export interface DiffContextMenuProps {
   onCopy: () => void;
   onPaste: () => void;
   onSelectAll: () => void;
+  onRunEditorScript?: (scriptId: EditorScriptId) => void;
   onClose: () => void;
 }
 
@@ -53,10 +57,13 @@ export const DiffContextMenu: React.FC<DiffContextMenuProps> = ({
   onCopy,
   onPaste,
   onSelectAll,
+  onRunEditorScript,
   onClose,
 }) => {
-  const { t } = useTranslation();
+  const { t, locale } = useTranslation();
+  const [showScripts, setShowScripts] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const isJa = locale === 'ja';
 
   // Close on outside click or Escape key
   useEffect(() => {
@@ -206,6 +213,49 @@ export const DiffContextMenu: React.FC<DiffContextMenuProps> = ({
         <span className="label">{t.contextMenu.selectAll}</span>
         <span className="shortcut">Ctrl+A</span>
       </button>
+
+      {onRunEditorScript && (
+        <>
+          <div className="context-divider" />
+          <button
+            className="context-item"
+            onClick={() => setShowScripts((prev) => !prev)}
+          >
+            <span className="icon"><Wand2 size={14} color="#8b5cf6" /></span>
+            <span className="label">{isJa ? 'エディタースクリプト' : 'Editor Scripts'}</span>
+            <span className="shortcut">
+              {showScripts ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            </span>
+          </button>
+
+          {showScripts && (
+            <div style={{ paddingLeft: 10 }}>
+              {(
+                [
+                  { id: 'sortAscending', label: isJa ? '昇順ソート (A→Z)' : 'Sort Ascending' },
+                  { id: 'sortDescending', label: isJa ? '降順ソート (Z→A)' : 'Sort Descending' },
+                  { id: 'removeDuplicates', label: isJa ? '重複行を削除' : 'Remove Duplicates' },
+                  { id: 'countDuplicates', label: isJa ? '重複行をカウント' : 'Count Duplicates' },
+                  { id: 'makeUpper', label: isJa ? '大文字に変換' : 'Make Uppercase' },
+                  { id: 'makeLower', label: isJa ? '小文字に変換' : 'Make Lowercase' },
+                  { id: 'prettifyJson', label: isJa ? 'JSON 整形' : 'Prettify JSON' },
+                  { id: 'prettifyJsonSorted', label: isJa ? 'JSON 整形 (キー順ソート)' : 'Prettify JSON (Sort Keys)' },
+                  { id: 'unescapeJavaProperties', label: isJa ? 'Unicode エスケープ解除' : 'Unescape \\uXXXX' },
+                  { id: 'insertDatetime', label: isJa ? '日時を挿入 (ISO)' : 'Insert ISO Datetime' },
+                ] as Array<{ id: EditorScriptId; label: string }>
+              ).map((script) => (
+                <button
+                  key={script.id}
+                  className="context-item"
+                  onClick={() => handleAction(() => onRunEditorScript(script.id))}
+                >
+                  <span className="label">{script.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 };

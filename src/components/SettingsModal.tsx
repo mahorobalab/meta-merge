@@ -4,12 +4,15 @@ import {
   X,
   SlidersHorizontal,
   FolderGit2,
+  Filter,
   Code2,
   RotateCcw,
   Download,
   Upload,
   Sun,
   Moon,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import {
   exportSettingsJson,
@@ -25,7 +28,7 @@ import {
 import { exportFileWithPicker } from '../core/fileStorage';
 import './SettingsModal.css';
 
-type SettingsSection = 'general' | 'compareGeneral' | 'compareFolder' | 'editor';
+type SettingsSection = 'general' | 'compareGeneral' | 'compareFolder' | 'comparePrediff' | 'editor';
 
 export interface SettingsModalProps {
   isOpen: boolean;
@@ -37,6 +40,7 @@ export interface SettingsModalProps {
   onUpdateGeneral: (patch: Partial<MetaMergeSettings['general']>) => void;
   onUpdateCompare: (patch: Partial<MetaMergeSettings['compare']>) => void;
   onUpdateFolder: (patch: Partial<MetaMergeSettings['folder']>) => void;
+  onUpdatePrediff: (patch: Partial<MetaMergeSettings['prediff']>) => void;
   onUpdateEditor: (patch: Partial<MetaMergeSettings['editor']>) => void;
   onReplaceSettings: (next: MetaMergeSettings) => void;
   onResetSettings: () => void;
@@ -53,6 +57,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateGeneral,
   onUpdateCompare,
   onUpdateFolder,
+  onUpdatePrediff,
   onUpdateEditor,
   onReplaceSettings,
   onResetSettings,
@@ -151,6 +156,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             >
               <FolderGit2 size={15} />
               <span>{isJa ? '比較 ＞ フォルダー' : 'Compare › Folder'}</span>
+            </button>
+            <button
+              className={`settings-nav-item ${activeSection === 'comparePrediff' ? 'active' : ''}`}
+              onClick={() => setActiveSection('comparePrediff')}
+            >
+              <Filter size={15} />
+              <span>{isJa ? '比較 ＞ 前処理' : 'Compare › Prediff'}</span>
             </button>
             <button
               className={`settings-nav-item ${activeSection === 'editor' ? 'active' : ''}`}
@@ -359,6 +371,179 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       placeholder={'.git\nnode_modules\ntarget\ndist'}
                     />
                   </div>
+                </div>
+              </div>
+            )}
+
+            {activeSection === 'comparePrediff' && (
+              <div className="settings-panel">
+                <h3>{isJa ? '比較 ＞ 前処理フィルター (PREDIFF)' : 'Compare › Pre-diff Filters'}</h3>
+
+                <div className="settings-group">
+                  <label className="settings-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={settings.prediff.ignoreCommentsC}
+                      onChange={(e) => onUpdatePrediff({ ignoreCommentsC: e.target.checked })}
+                    />
+                    <div>
+                      <div className="settings-label">{isJa ? 'C / JS / TS / PHP のコメントを無視 (//, /* */)' : 'Ignore C-style comments (//, /* */)'}</div>
+                      <div className="settings-desc">
+                        {isJa ? '文字列リテラル内のURL等は保持したままコメントのみ除外します' : 'Strips comments while preserving string literals'}
+                      </div>
+                    </div>
+                  </label>
+
+                  <label className="settings-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={settings.prediff.ignoreLeadingLineNumbers}
+                      onChange={(e) => onUpdatePrediff({ ignoreLeadingLineNumbers: e.target.checked })}
+                    />
+                    <div>
+                      <div className="settings-label">{isJa ? '行頭の行番号を無視 (IgnoreLeadingLineNumbers)' : 'Ignore leading line numbers'}</div>
+                    </div>
+                  </label>
+                </div>
+
+                <div className="settings-group">
+                  <div className="settings-input-field">
+                    <label className="settings-label">{isJa ? '無視する文字位置・列 (1始まり 例: 1-10, 20)' : 'Ignore character columns (1-based, e.g. 1-10, 20)'}</label>
+                    <input
+                      type="text"
+                      className="settings-text-input"
+                      value={settings.prediff.ignoreColumnsSpec}
+                      onChange={(e) => onUpdatePrediff({ ignoreColumnsSpec: e.target.value })}
+                      placeholder="1-10, 20-25"
+                    />
+                  </div>
+
+                  <div className="settings-input-field">
+                    <label className="settings-label">{isJa ? 'CSV 無視フィールド番号 (1始まり 例: 1, 3)' : 'Ignore CSV fields (1-based, e.g. 1, 3)'}</label>
+                    <input
+                      type="text"
+                      className="settings-text-input"
+                      value={settings.prediff.ignoreFieldsCommaSpec}
+                      onChange={(e) => onUpdatePrediff({ ignoreFieldsCommaSpec: e.target.value })}
+                      placeholder="1, 3"
+                    />
+                  </div>
+
+                  <div className="settings-input-field">
+                    <label className="settings-label">{isJa ? 'TSV 無視フィールド番号 (1始まり 例: 2)' : 'Ignore TSV fields (1-based, e.g. 2)'}</label>
+                    <input
+                      type="text"
+                      className="settings-text-input"
+                      value={settings.prediff.ignoreFieldsTabSpec}
+                      onChange={(e) => onUpdatePrediff({ ignoreFieldsTabSpec: e.target.value })}
+                      placeholder="2"
+                    />
+                  </div>
+                </div>
+
+                <div className="settings-group">
+                  <div className="settings-row">
+                    <div className="settings-group-title">{isJa ? '正規表現置換フィルター (PrediffLineFilter)' : 'Regex Replace Filters'}</div>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        className="btn-secondary"
+                        style={{ padding: '2px 8px', fontSize: '0.72rem' }}
+                        onClick={() =>
+                          onUpdatePrediff({
+                            regexReplaceRules: [
+                              ...settings.prediff.regexReplaceRules,
+                              {
+                                enabled: true,
+                                pattern: '\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:?\\d{2})?',
+                                replacement: '<TIMESTAMP>',
+                              },
+                            ],
+                          })
+                        }
+                      >
+                        <Plus size={12} /> {isJa ? 'ISO日時' : 'ISO Date'}
+                      </button>
+                      <button
+                        className="btn-secondary"
+                        style={{ padding: '2px 8px', fontSize: '0.72rem' }}
+                        onClick={() =>
+                          onUpdatePrediff({
+                            regexReplaceRules: [
+                              ...settings.prediff.regexReplaceRules,
+                              {
+                                enabled: true,
+                                pattern: '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
+                                replacement: '<UUID>',
+                              },
+                            ],
+                          })
+                        }
+                      >
+                        <Plus size={12} /> UUID
+                      </button>
+                      <button
+                        className="btn-secondary"
+                        style={{ padding: '2px 8px', fontSize: '0.72rem' }}
+                        onClick={() =>
+                          onUpdatePrediff({
+                            regexReplaceRules: [
+                              ...settings.prediff.regexReplaceRules,
+                              { enabled: true, pattern: '', replacement: '' },
+                            ],
+                          })
+                        }
+                      >
+                        <Plus size={12} /> {isJa ? '追加' : 'Add'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {settings.prediff.regexReplaceRules.map((rule, idx) => (
+                    <div key={idx} className="settings-regex-row">
+                      <input
+                        type="checkbox"
+                        checked={rule.enabled}
+                        onChange={(e) => {
+                          const next = [...settings.prediff.regexReplaceRules];
+                          next[idx] = { ...rule, enabled: e.target.checked };
+                          onUpdatePrediff({ regexReplaceRules: next });
+                        }}
+                      />
+                      <input
+                        type="text"
+                        className="settings-text-input"
+                        value={rule.pattern}
+                        placeholder={isJa ? '正規表現パターン' : 'Regex pattern'}
+                        onChange={(e) => {
+                          const next = [...settings.prediff.regexReplaceRules];
+                          next[idx] = { ...rule, pattern: e.target.value };
+                          onUpdatePrediff({ regexReplaceRules: next });
+                        }}
+                      />
+                      <input
+                        type="text"
+                        className="settings-text-input"
+                        style={{ maxWidth: 130 }}
+                        value={rule.replacement}
+                        placeholder={isJa ? '置換後' : 'Replace'}
+                        onChange={(e) => {
+                          const next = [...settings.prediff.regexReplaceRules];
+                          next[idx] = { ...rule, replacement: e.target.value };
+                          onUpdatePrediff({ regexReplaceRules: next });
+                        }}
+                      />
+                      <button
+                        className="settings-close-btn"
+                        title={isJa ? '削除' : 'Remove'}
+                        onClick={() => {
+                          const next = settings.prediff.regexReplaceRules.filter((_, i) => i !== idx);
+                          onUpdatePrediff({ regexReplaceRules: next });
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}

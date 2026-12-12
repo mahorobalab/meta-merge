@@ -12,6 +12,7 @@ import type { FileEntry } from './utils/diffMatcher';
 import { generateUnifiedDiff, generateHtmlReport } from './utils/diffExporter';
 import { detectLanguage } from './utils/languageDetector';
 import { areTextsEqual } from './utils/textNormalizer';
+import { applyPrediffFilters } from './utils/prediffFilters';
 import { useTranslation } from './i18n/I18nContext';
 
 // Types
@@ -30,6 +31,7 @@ import { useAppSettings } from './hooks/useAppSettings';
 import {
   buildFolderCompareConfig,
   buildNormalizeOptions,
+  buildPrediffOptions,
   isWhitespaceIgnoredInToolbar,
   toggleToolbarWhitespaceMode,
 } from './utils/settingsStorage';
@@ -111,6 +113,7 @@ export const App: React.FC = () => {
     updateGeneral,
     updateCompare,
     updateFolder,
+    updatePrediff,
     updateEditor,
     replaceSettings,
     resetSettings,
@@ -118,6 +121,7 @@ export const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   const normalizeOptions = buildNormalizeOptions(settings);
+  const prediffOptions = buildPrediffOptions(settings);
   const ignoreTrimWhitespace = isWhitespaceIgnoredInToolbar(settings);
   const renderSideBySide = settings.compare.renderSideBySide;
   const folderCompareConfig = buildFolderCompareConfig(settings);
@@ -318,6 +322,7 @@ export const App: React.FC = () => {
     handleCopy,
     handlePaste,
     handleSelectAll,
+    handleRunEditorScript,
     handleEditorBeforeMount,
     handleEditorDidMount,
   } = useDiffEditorMerge({
@@ -372,8 +377,12 @@ export const App: React.FC = () => {
   // Automatic syntax detection
   const language = detectLanguage(rightFile.name || leftFile.name);
 
-  // Check if texts are equal according to active normalization options
-  const isMatch = areTextsEqual(leftFile.content, rightFile.content, normalizeOptions);
+  // Check if texts are equal according to active pre-diff filters + normalization options
+  const isMatch = areTextsEqual(
+    applyPrediffFilters(leftFile.content, prediffOptions),
+    applyPrediffFilters(rightFile.content, prediffOptions),
+    normalizeOptions
+  );
 
   // Open single file
   const handleOpenFile = async (side: 'left' | 'right') => {
@@ -862,6 +871,7 @@ export const App: React.FC = () => {
           onCopy={handleCopy}
           onPaste={handlePaste}
           onSelectAll={handleSelectAll}
+          onRunEditorScript={handleRunEditorScript}
           onClose={() => setContextMenu((prev) => ({ ...prev, visible: false }))}
         />
       )}
@@ -893,6 +903,7 @@ export const App: React.FC = () => {
         onUpdateGeneral={updateGeneral}
         onUpdateCompare={updateCompare}
         onUpdateFolder={updateFolder}
+        onUpdatePrediff={updatePrediff}
         onUpdateEditor={updateEditor}
         onReplaceSettings={replaceSettings}
         onResetSettings={resetSettings}

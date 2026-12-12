@@ -198,6 +198,30 @@
   box-sizing: border-box;
 }
 
+.settings-input-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.settings-text-input {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  box-sizing: border-box;
+}
+
+.settings-regex-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .settings-modal-footer {
   display: flex;
   align-items: center;

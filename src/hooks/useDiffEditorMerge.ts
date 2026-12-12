@@ -9,6 +9,7 @@ import {
   type LineChangeInfo,
 } from '../utils/diffChunkMerger';
 import { useTranslation } from '../i18n/I18nContext';
+import { runEditorScript, type EditorScriptId } from '../utils/editorScripts';
 
 interface UseDiffEditorMergeOptions {
   setLeftFile: React.Dispatch<React.SetStateAction<FileState>>;
@@ -329,6 +330,40 @@ export function useDiffEditorMerge({
     ed?.focus();
   }, [getActiveContextMenuEditor]);
 
+  // Built-in Editor Script transformation (applied to selection or full document, Undo-safe)
+  const handleRunEditorScript = useCallback(
+    (scriptId: EditorScriptId) => {
+      const ed = getActiveContextMenuEditor();
+      if (!ed) return;
+      const model = ed.getModel?.();
+      if (!model) return;
+
+      const selection = ed.getSelection?.();
+      const hasNonEmptySelection = selection && !selection.isEmpty();
+
+      if (scriptId === 'insertDatetime') {
+        const res = runEditorScript(scriptId, '');
+        const targetRange = selection ?? model.getFullModelRange();
+        ed.executeEdits('metamerge-script', [{ range: targetRange, text: res.text, forceMoveMarkers: true }]);
+        ed.focus();
+        return;
+      }
+
+      const targetRange = hasNonEmptySelection ? selection : model.getFullModelRange();
+      const sourceText = model.getValueInRange(targetRange);
+      const res = runEditorScript(scriptId, sourceText);
+
+      if (!res.ok) {
+        showToast(res.error || 'Transform failed', 'error');
+        return;
+      }
+
+      ed.executeEdits('metamerge-script', [{ range: targetRange, text: res.text, forceMoveMarkers: true }]);
+      ed.focus();
+    },
+    [getActiveContextMenuEditor, showToast]
+  );
+
   // Monaco Editor beforeMount config (keep syntax highlighting, disable noisy IDE diagnostics in diff view)
   const handleEditorBeforeMount: DiffEditorProps['beforeMount'] = (monaco) => {
     monacoRef.current = monaco;
@@ -467,6 +502,7 @@ export function useDiffEditorMerge({
     handleCopy,
     handlePaste,
     handleSelectAll,
+    handleRunEditorScript,
     handleEditorBeforeMount,
     handleEditorDidMount,
   };
