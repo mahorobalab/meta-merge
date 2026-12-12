@@ -9,6 +9,7 @@ import {
   openDirectoryWithPicker,
   openDirectoryPathWithTauri,
   scanNativeDirectory,
+  compareNativeDirectories,
   parseFileList,
 } from '../core/directoryScanner';
 import { extractBaseName, isTauriRuntime } from '../core/platform';
@@ -217,33 +218,42 @@ export function useFolderCompare({
 
       let newLeftEntries: FileEntry[] = [];
       let newRightEntries: FileEntry[] = [];
+      let elapsedMs: number | undefined;
 
-      if (leftDirPath) {
-        setScanProgressText(`${leftFolderName || leftDirPath}...`);
-        newLeftEntries = await scanNativeDirectory(leftDirPath, {
-          onProgress: (count, path) => setScanProgressText(`[L] ${count} (${path})`),
-        });
-      } else if (leftDirHandle) {
-        setScanProgressText(`${leftDirHandle.name}...`);
-        newLeftEntries = await scanFolderAsync(leftDirHandle, 'left', {
-          onProgress: (count, path) => setScanProgressText(`[L] ${count} (${path})`),
-        });
-      } else if (leftFallbackFiles) {
-        newLeftEntries = parseFileList(leftFallbackFiles);
-      }
+      if (leftDirPath && rightDirPath) {
+        setScanProgressText(`${leftFolderName || leftDirPath} ↔ ${rightFolderName || rightDirPath}...`);
+        const nativeRes = await compareNativeDirectories(leftDirPath, rightDirPath);
+        newLeftEntries = nativeRes.leftEntries;
+        newRightEntries = nativeRes.rightEntries;
+        elapsedMs = nativeRes.elapsedMs;
+      } else {
+        if (leftDirPath) {
+          setScanProgressText(`${leftFolderName || leftDirPath}...`);
+          newLeftEntries = await scanNativeDirectory(leftDirPath, {
+            onProgress: (count, path) => setScanProgressText(`[L] ${count} (${path})`),
+          });
+        } else if (leftDirHandle) {
+          setScanProgressText(`${leftDirHandle.name}...`);
+          newLeftEntries = await scanFolderAsync(leftDirHandle, 'left', {
+            onProgress: (count, path) => setScanProgressText(`[L] ${count} (${path})`),
+          });
+        } else if (leftFallbackFiles) {
+          newLeftEntries = parseFileList(leftFallbackFiles);
+        }
 
-      if (rightDirPath) {
-        setScanProgressText(`${rightFolderName || rightDirPath}...`);
-        newRightEntries = await scanNativeDirectory(rightDirPath, {
-          onProgress: (count, path) => setScanProgressText(`[R] ${count} (${path})`),
-        });
-      } else if (rightDirHandle) {
-        setScanProgressText(`${rightDirHandle.name}...`);
-        newRightEntries = await scanFolderAsync(rightDirHandle, 'right', {
-          onProgress: (count, path) => setScanProgressText(`[R] ${count} (${path})`),
-        });
-      } else if (rightFallbackFiles) {
-        newRightEntries = parseFileList(rightFallbackFiles);
+        if (rightDirPath) {
+          setScanProgressText(`${rightFolderName || rightDirPath}...`);
+          newRightEntries = await scanNativeDirectory(rightDirPath, {
+            onProgress: (count, path) => setScanProgressText(`[R] ${count} (${path})`),
+          });
+        } else if (rightDirHandle) {
+          setScanProgressText(`${rightDirHandle.name}...`);
+          newRightEntries = await scanFolderAsync(rightDirHandle, 'right', {
+            onProgress: (count, path) => setScanProgressText(`[R] ${count} (${path})`),
+          });
+        } else if (rightFallbackFiles) {
+          newRightEntries = parseFileList(rightFallbackFiles);
+        }
       }
 
       setLeftEntries(newLeftEntries);
@@ -268,7 +278,8 @@ export function useFolderCompare({
       });
       setActiveTabId(folderTabId);
 
-      showToast(t.toasts.comparedSuccess(matched.summary.total, diffCount), 'success');
+      const timingSuffix = elapsedMs !== undefined ? ` (${elapsedMs}ms)` : '';
+      showToast(`${t.toasts.comparedSuccess(matched.summary.total, diffCount)}${timingSuffix}`, 'success');
     } catch (err: any) {
       showToast(t.toasts.fileError(err.message), 'error');
     } finally {
@@ -468,16 +479,73 @@ export function useFolderCompare({
     ]
   );
 
+  const handleCompareNativeFolders = useCallback(
+    async (leftPath: string, rightPath: string) => {
+      const lName = extractBaseName(leftPath);
+      const rName = extractBaseName(rightPath);
+
+      setLeftDirPath(leftPath);
+      setRightDirPath(rightPath);
+      setLeftDirHandle(null);
+      setRightDirHandle(null);
+      setLeftFallbackFiles(null);
+      setRightFallbackFiles(null);
+      setLeftFolderName(lName);
+      setRightFolderName(rName);
+
+      const folderTabId = 'folder-diff';
+      const folderTab: AppTab = {
+        id: folderTabId,
+        type: 'folder',
+        title: `${lName} ↔ ${rName}`,
+      };
+      setTabs((prev) => {
+        const exists = prev.some((tab) => tab.id === folderTabId);
+        return exists ? prev.map((tab) => (tab.id === folderTabId ? folderTab : tab)) : [folderTab, ...prev];
+      });
+      setActiveTabId(folderTabId);
+
+      setIsScanning(true);
+      setScanProgressText(`${lName} ↔ ${rName}...`);
+
+      try {
+        const nativeRes = await compareNativeDirectories(leftPath, rightPath);
+        setLeftEntries(nativeRes.leftEntries);
+        setRightEntries(nativeRes.rightEntries);
+
+        const matched = matchFolderEntries(nativeRes.leftEntries, nativeRes.rightEntries);
+        const diffCount = matched.summary.modified + matched.summary.leftOnly + matched.summary.rightOnly;
+        showToast(
+          `${t.toasts.comparedSuccess(matched.summary.total, diffCount)} (${nativeRes.elapsedMs}ms)`,
+          'success'
+        );
+      } catch (err: any) {
+        showToast(t.toasts.fileError(err.message), 'error');
+      } finally {
+        setIsScanning(false);
+        setScanProgressText('');
+      }
+    },
+    [setTabs, setActiveTabId, showToast, t]
+  );
+
   // Compare folders initiated from OpenDialog
   const handleCompareFoldersFromDialog = useCallback(
     async (
-      left: { name: string; handle?: FileSystemDirectoryHandle; fallbackFiles?: FileList },
-      right: { name: string; handle?: FileSystemDirectoryHandle; fallbackFiles?: FileList },
+      left: { name: string; handle?: FileSystemDirectoryHandle; nativePath?: string; fallbackFiles?: FileList },
+      right: { name: string; handle?: FileSystemDirectoryHandle; nativePath?: string; fallbackFiles?: FileList },
       _leftReadOnly: boolean,
       _rightReadOnly: boolean
     ) => {
+      if (left.nativePath && right.nativePath) {
+        await handleCompareNativeFolders(left.nativePath, right.nativePath);
+        return;
+      }
+
       setLeftFolderName(left.name);
       setRightFolderName(right.name);
+      setLeftDirPath(left.nativePath || null);
+      setRightDirPath(right.nativePath || null);
       setLeftDirHandle(left.handle || null);
       setRightDirHandle(right.handle || null);
       setLeftFallbackFiles(left.fallbackFiles || null);
@@ -537,7 +605,7 @@ export function useFolderCompare({
         setScanProgressText('');
       }
     },
-    [setTabs, setActiveTabId, showToast, t]
+    [handleCompareNativeFolders, setTabs, setActiveTabId, showToast, t]
   );
 
   return {
@@ -549,6 +617,10 @@ export function useFolderCompare({
     setLeftDirHandle,
     rightDirHandle,
     setRightDirHandle,
+    leftDirPath,
+    setLeftDirPath,
+    rightDirPath,
+    setRightDirPath,
     leftFallbackFiles,
     setLeftFallbackFiles,
     rightFallbackFiles,
@@ -567,5 +639,6 @@ export function useFolderCompare({
     handleResetFolderCompare,
     handleOpenFileDiffFromTable,
     handleCompareFoldersFromDialog,
+    handleCompareNativeFolders,
   };
 }

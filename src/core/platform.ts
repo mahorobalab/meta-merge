@@ -21,6 +21,7 @@ export type DirectorySource =
 
 interface TauriInternals {
   invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
+  transformCallback?: <T = unknown>(callback: (event: T) => void, once?: boolean) => number;
 }
 
 declare global {
@@ -71,6 +72,39 @@ export async function invokeTauri<T>(
     throw new Error(`Tauri runtime is not available (attempted to invoke "${cmd}").`);
   }
   return window.__TAURI_INTERNALS__.invoke<T>(cmd, args);
+}
+
+/**
+ * Subscribes to a Tauri v2 event (e.g. "tauri://drag-drop") without a hard runtime bundle dependency.
+ * Returns an async unlisten function.
+ */
+export async function listenTauriEvent<T>(
+  eventName: string,
+  handler: (payload: T) => void
+): Promise<() => void> {
+  const internals = typeof window !== 'undefined' ? window.__TAURI_INTERNALS__ : undefined;
+  if (!internals?.invoke || !internals?.transformCallback) {
+    return () => {};
+  }
+
+  const callbackId = internals.transformCallback<{ payload: T }>((event) => {
+    handler(event.payload);
+  });
+
+  const eventId = await internals.invoke<number>('plugin:event|listen', {
+    event: eventName,
+    target: { kind: 'Any' },
+    handler: callbackId,
+  });
+
+  return () => {
+    void internals
+      .invoke('plugin:event|unlisten', {
+        event: eventName,
+        eventId,
+      })
+      .catch(() => {});
+  };
 }
 
 /**

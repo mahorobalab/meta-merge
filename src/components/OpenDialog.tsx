@@ -14,7 +14,8 @@ import {
   isFileSystemAccessSupported,
   type OpenedFile,
 } from '../core/fileStorage';
-import { openDirectoryWithPicker } from '../core/directoryScanner';
+import { openDirectoryWithPicker, openDirectoryPathWithTauri } from '../core/directoryScanner';
+import { extractBaseName, isTauriRuntime } from '../core/platform';
 import './OpenDialog.css';
 
 export type SelectedItemType = 'file' | 'folder' | null;
@@ -25,6 +26,7 @@ export interface DialogItemSelection {
   path?: string;
   openedFile?: OpenedFile;
   dirHandle?: FileSystemDirectoryHandle;
+  nativePath?: string;
   fallbackFiles?: FileList;
   readOnly: boolean;
 }
@@ -39,8 +41,8 @@ export interface OpenDialogProps {
     rightReadOnly: boolean
   ) => void;
   onCompareFolders: (
-    left: { name: string; handle?: FileSystemDirectoryHandle; fallbackFiles?: FileList },
-    right: { name: string; handle?: FileSystemDirectoryHandle; fallbackFiles?: FileList },
+    left: { name: string; handle?: FileSystemDirectoryHandle; nativePath?: string; fallbackFiles?: FileList },
+    right: { name: string; handle?: FileSystemDirectoryHandle; nativePath?: string; fallbackFiles?: FileList },
     leftReadOnly: boolean,
     rightReadOnly: boolean
   ) => void;
@@ -158,6 +160,33 @@ export const OpenDialog: React.FC<OpenDialogProps> = ({
   // Pick directory
   const handlePickFolder = async (side: 'left' | 'right') => {
     setWarningMessage(null);
+    if (isTauriRuntime()) {
+      try {
+        const dirPath = await openDirectoryPathWithTauri();
+        if (dirPath) {
+          const folderName = extractBaseName(dirPath);
+          const updater = (prev: DialogItemSelection): DialogItemSelection => ({
+            ...prev,
+            type: 'folder',
+            name: folderName,
+            path: dirPath,
+            nativePath: dirPath,
+            dirHandle: undefined,
+            openedFile: undefined,
+            fallbackFiles: undefined,
+          });
+          if (side === 'left') {
+            setLeftSelection(updater);
+          } else {
+            setRightSelection(updater);
+          }
+        }
+      } catch (err: any) {
+        console.error('Native directory open error:', err);
+      }
+      return;
+    }
+
     if (isFileSystemAccessSupported()) {
       try {
         const dirHandle = await openDirectoryWithPicker();
@@ -381,11 +410,13 @@ export const OpenDialog: React.FC<OpenDialogProps> = ({
         {
           name: leftSelection.name,
           handle: leftSelection.dirHandle,
+          nativePath: leftSelection.nativePath,
           fallbackFiles: leftSelection.fallbackFiles,
         },
         {
           name: rightSelection.name,
           handle: rightSelection.dirHandle,
+          nativePath: rightSelection.nativePath,
           fallbackFiles: rightSelection.fallbackFiles,
         },
         leftSelection.readOnly,

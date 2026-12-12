@@ -111,6 +111,40 @@ export async function openDirectoryPathWithTauri(): Promise<string | null> {
   return invokeTauri<string | null>('pick_directory');
 }
 
+export interface NativeCompareStats {
+  totalPairs: number;
+  shortCircuitedBySize: number;
+  shortCircuitedByChunk: number;
+  hashedPairs: number;
+}
+
+interface NativeDirectoryCompareResponse {
+  leftEntries: NativeScannedEntry[];
+  rightEntries: NativeScannedEntry[];
+  elapsedMs: number;
+  stats: NativeCompareStats;
+}
+
+export interface NativePathInfo {
+  path: string;
+  name: string;
+  exists: boolean;
+  isFile: boolean;
+  isDir: boolean;
+}
+
+function mapNativeEntry(item: NativeScannedEntry): FileEntry {
+  return {
+    path: item.path,
+    name: item.name,
+    size: item.size,
+    lastModified: item.lastModified,
+    fullPath: item.fullPath,
+    source: { kind: 'tauri-path', path: item.fullPath },
+    hash: item.hash ?? undefined,
+  };
+}
+
 /**
  * Scans a local directory natively using the Tauri Rust backend (parallel walk + BLAKE3).
  */
@@ -128,15 +162,69 @@ export async function scanNativeDirectory(
     options.onProgress(nativeEntries.length, 'Done');
   }
 
-  return nativeEntries.map((item) => ({
-    path: item.path,
-    name: item.name,
-    size: item.size,
-    lastModified: item.lastModified,
-    fullPath: item.fullPath,
-    source: { kind: 'tauri-path', path: item.fullPath },
-    hash: item.hash ?? undefined,
-  }));
+  return nativeEntries.map(mapNativeEntry);
+}
+
+/**
+ * Compares two local directories in one parallel multi-stage short-circuit Rust call.
+ */
+export async function compareNativeDirectories(
+  leftRoot: string,
+  rightRoot: string,
+  options: { ignorePatterns?: string[]; fastMetadataMode?: boolean } = {}
+): Promise<{
+  leftEntries: FileEntry[];
+  rightEntries: FileEntry[];
+  elapsedMs: number;
+  stats: NativeCompareStats;
+}> {
+  const res = await invokeTauri<NativeDirectoryCompareResponse>('compare_directories', {
+    leftRoot,
+    rightRoot,
+    ignorePatterns: options.ignorePatterns ?? [],
+    fastMetadataMode: options.fastMetadataMode ?? false,
+  });
+
+  return {
+    leftEntries: res.leftEntries.map(mapNativeEntry),
+    rightEntries: res.rightEntries.map(mapNativeEntry),
+    elapsedMs: res.elapsedMs,
+    stats: res.stats,
+  };
+}
+
+export async function copyNativeEntry(
+  sourceRoot: string,
+  targetRoot: string,
+  relPath: string,
+  isFolder: boolean
+): Promise<void> {
+  await invokeTauri<void>('copy_native_entry', {
+    sourceRoot,
+    targetRoot,
+    relPath,
+    isFolder,
+  });
+}
+
+export async function deleteNativeEntry(
+  rootPath: string,
+  relPath: string,
+  isFolder: boolean
+): Promise<void> {
+  await invokeTauri<void>('delete_native_entry', {
+    rootPath,
+    relPath,
+    isFolder,
+  });
+}
+
+export async function statNativePath(path: string): Promise<NativePathInfo> {
+  return invokeTauri<NativePathInfo>('stat_path', { path });
+}
+
+export async function getNativeCliArgs(): Promise<string[]> {
+  return invokeTauri<string[]>('get_cli_args');
 }
 
 /**

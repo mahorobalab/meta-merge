@@ -1,10 +1,12 @@
-use ignore::WalkBuilder;
-use rayon::prelude::*;
+mod compare;
+
+use compare::{
+    compare_directories_impl, metadata_modified_ms, scan_directory_impl,
+    NativeDirectoryCompareResult, NativeScannedEntry,
+};
 use serde::{Deserialize, Serialize};
-use std::fs::{self, File};
-use std::io::{BufReader, Read};
-use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::fs;
+use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -26,138 +28,49 @@ pub struct NativeWriteFileResult {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
-pub struct NativeScannedEntry {
+pub struct NativePathInfo {
     pub path: String,
     pub name: String,
-    pub full_path: String,
-    pub size: u64,
-    pub last_modified: u64,
-    pub hash: Option<String>,
+    pub exists: bool,
+    pub is_file: bool,
+    pub is_dir: bool,
 }
 
-const DEFAULT_IGNORED_DIRS: &[&str] = &[
-    ".git",
-    "node_modules",
-    "target",
-    "dist",
-    ".wrangler",
-    ".DS_Store",
-    "Thumbs.db",
-];
-
-fn metadata_modified_ms(meta: &fs::Metadata) -> u64 {
-    meta.modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+/// Safely joins a relative path to a root directory while rejecting path traversal (`..`).
+fn safe_join_relative(root: &Path, rel_path: &str) -> Result<PathBuf, String> {
+    let rel = Path::new(rel_path);
+    for comp in rel.components() {
+        match comp {
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(format!("Invalid relative path: {}", rel_path));
+            }
+            _ => {}
+        }
+    }
+    Ok(root.join(rel))
 }
 
-/// Computes a streaming BLAKE3 hash without loading the entire file into memory.
-pub fn compute_file_blake3(path: &Path) -> Result<String, String> {
-    let file = File::open(path).map_err(|e| format!("Failed to open {}: {}", path.display(), e))?;
-    let mut reader = BufReader::with_capacity(64 * 1024, file);
-    let mut hasher = blake3::Hasher::new();
-    let mut buf = [0u8; 64 * 1024];
-
-    loop {
-        let n = reader
-            .read(&mut buf)
-            .map_err(|e| format!("Failed to read {}: {}", path.display(), e))?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&buf[..n]);
-    }
-
-    Ok(hasher.finalize().to_hex().to_string())
-}
-
-fn should_ignore_relative_path(rel_path: &str, custom_patterns: &[String]) -> bool {
-    let parts: Vec<&str> = rel_path.split('/').collect();
-    for segment in &parts {
-        if DEFAULT_IGNORED_DIRS.contains(segment) {
-            return true;
+fn copy_dir_recursive(src: &Path, dst: &Path) -> Result<(), String> {
+    fs::create_dir_all(dst)
+        .map_err(|e| format!("Failed to create directory {}: {}", dst.display(), e))?;
+    for entry in fs::read_dir(src).map_err(|e| format!("Failed to read dir {}: {}", src.display(), e))? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+        if src_path.is_dir() {
+            copy_dir_recursive(&src_path, &dst_path)?;
+        } else {
+            fs::copy(&src_path, &dst_path).map_err(|e| {
+                format!(
+                    "Failed to copy {} -> {}: {}",
+                    src_path.display(),
+                    dst_path.display(),
+                    e
+                )
+            })?;
         }
     }
-    for pattern in custom_patterns {
-        let trimmed = pattern.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
-        if rel_path == trimmed
-            || parts.iter().any(|p| *p == trimmed)
-            || rel_path.contains(trimmed)
-        {
-            return true;
-        }
-    }
-    false
-}
-
-/// Scans a directory in parallel using `ignore` + `rayon` + streaming `blake3`.
-pub fn scan_directory_impl(
-    root_path: &Path,
-    ignore_patterns: &[String],
-    compute_hashes: bool,
-) -> Result<Vec<NativeScannedEntry>, String> {
-    if !root_path.exists() {
-        return Err(format!("Directory does not exist: {}", root_path.display()));
-    }
-
-    let mut file_paths: Vec<(String, PathBuf)> = Vec::new();
-    let walker = WalkBuilder::new(root_path)
-        .hidden(false)
-        .git_ignore(true)
-        .git_global(false)
-        .git_exclude(true)
-        .build();
-
-    for entry in walker.flatten() {
-        let path = entry.path();
-        if path == root_path || !path.is_file() {
-            continue;
-        }
-
-        let rel = match path.strip_prefix(root_path) {
-            Ok(p) => p.to_string_lossy().replace('\\', "/"),
-            Err(_) => continue,
-        };
-
-        if should_ignore_relative_path(&rel, ignore_patterns) {
-            continue;
-        }
-
-        file_paths.push((rel, path.to_path_buf()));
-    }
-
-    let mut entries: Vec<NativeScannedEntry> = file_paths
-        .into_par_iter()
-        .filter_map(|(rel, full)| {
-            let meta = fs::metadata(&full).ok()?;
-            let name = full
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| rel.clone());
-            let hash = if compute_hashes {
-                compute_file_blake3(&full).ok()
-            } else {
-                None
-            };
-
-            Some(NativeScannedEntry {
-                path: rel,
-                name,
-                full_path: full.to_string_lossy().to_string(),
-                size: meta.len(),
-                last_modified: metadata_modified_ms(&meta),
-                hash,
-            })
-        })
-        .collect();
-
-    entries.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(entries)
+    Ok(())
 }
 
 #[tauri::command]
@@ -187,6 +100,23 @@ fn save_file_dialog(suggested_name: String, content: String) -> Result<Option<St
             Ok(Some(path.to_string_lossy().to_string()))
         }
         None => Ok(None),
+    }
+}
+
+#[tauri::command]
+fn stat_path(path: String) -> NativePathInfo {
+    let p = PathBuf::from(&path);
+    let name = p
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.clone());
+    let exists = p.exists();
+    NativePathInfo {
+        path,
+        name,
+        exists,
+        is_file: exists && p.is_file(),
+        is_dir: exists && p.is_dir(),
     }
 }
 
@@ -249,6 +179,59 @@ fn scan_directory(
 }
 
 #[tauri::command]
+fn compare_directories(
+    left_root: String,
+    right_root: String,
+    ignore_patterns: Vec<String>,
+    fast_metadata_mode: Option<bool>,
+) -> Result<NativeDirectoryCompareResult, String> {
+    compare_directories_impl(
+        Path::new(&left_root),
+        Path::new(&right_root),
+        &ignore_patterns,
+        fast_metadata_mode.unwrap_or(false),
+    )
+}
+
+#[tauri::command]
+fn copy_native_entry(
+    source_root: String,
+    target_root: String,
+    rel_path: String,
+    is_folder: bool,
+) -> Result<(), String> {
+    let src = safe_join_relative(Path::new(&source_root), &rel_path)?;
+    let dst = safe_join_relative(Path::new(&target_root), &rel_path)?;
+
+    if is_folder {
+        copy_dir_recursive(&src, &dst)
+    } else {
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create parent dir {}: {}", parent.display(), e))?;
+        }
+        fs::copy(&src, &dst)
+            .map_err(|e| format!("Failed to copy {} -> {}: {}", src.display(), dst.display(), e))?;
+        Ok(())
+    }
+}
+
+#[tauri::command]
+fn delete_native_entry(root_path: String, rel_path: String, is_folder: bool) -> Result<(), String> {
+    let target = safe_join_relative(Path::new(&root_path), &rel_path)?;
+    if !target.exists() {
+        return Ok(());
+    }
+    if is_folder {
+        fs::remove_dir_all(&target)
+            .map_err(|e| format!("Failed to delete folder {}: {}", target.display(), e))
+    } else {
+        fs::remove_file(&target)
+            .map_err(|e| format!("Failed to delete file {}: {}", target.display(), e))
+    }
+}
+
+#[tauri::command]
 fn get_cli_args() -> Vec<String> {
     std::env::args().skip(1).collect()
 }
@@ -260,9 +243,13 @@ pub fn run() {
             pick_file,
             pick_directory,
             save_file_dialog,
+            stat_path,
             read_file_bytes,
             write_file_text,
             scan_directory,
+            compare_directories,
+            copy_native_entry,
+            delete_native_entry,
             get_cli_args,
         ])
         .run(tauri::generate_context!())
@@ -272,6 +259,7 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use compare::compute_file_blake3;
     use tempfile::tempdir;
 
     #[test]
@@ -321,11 +309,47 @@ mod tests {
         let conflict = write_file_text(
             file_path.to_string_lossy().to_string(),
             "v3".to_string(),
-            Some(1), // Stale timestamp
+            Some(1),
         )
         .unwrap();
         assert!(!conflict.success);
         assert_eq!(conflict.conflict, Some(true));
         assert_eq!(fs::read_to_string(&file_path).unwrap(), "v2");
+    }
+
+    #[test]
+    fn copies_and_deletes_native_entries_and_blocks_traversal() {
+        let left = tempdir().unwrap();
+        let right = tempdir().unwrap();
+        fs::create_dir_all(left.path().join("sub")).unwrap();
+        fs::write(left.path().join("sub/hello.txt"), "world").unwrap();
+
+        copy_native_entry(
+            left.path().to_string_lossy().to_string(),
+            right.path().to_string_lossy().to_string(),
+            "sub/hello.txt".to_string(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            fs::read_to_string(right.path().join("sub/hello.txt")).unwrap(),
+            "world"
+        );
+
+        delete_native_entry(
+            right.path().to_string_lossy().to_string(),
+            "sub/hello.txt".to_string(),
+            false,
+        )
+        .unwrap();
+        assert!(!right.path().join("sub/hello.txt").exists());
+
+        // Path traversal must be rejected
+        let err = delete_native_entry(
+            right.path().to_string_lossy().to_string(),
+            "../outside.txt".to_string(),
+            false,
+        );
+        assert!(err.is_err());
     }
 }

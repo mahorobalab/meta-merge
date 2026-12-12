@@ -13,6 +13,7 @@ interface UseGlobalShortcutsOptions {
   onCopyChunkToRight: () => void;
   onCopyChunkToLeft: () => void;
   onCloseActiveTab?: () => void;
+  onRescanFolder?: () => void;
 }
 
 export function useGlobalShortcuts({
@@ -27,6 +28,7 @@ export function useGlobalShortcuts({
   onCopyChunkToRight,
   onCopyChunkToLeft,
   onCloseActiveTab,
+  onRescanFolder,
 }: UseGlobalShortcutsOptions) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -81,6 +83,15 @@ export function useGlobalShortcuts({
         return;
       }
 
+      // F5: Rescan active folder comparison (WinMerge standard)
+      if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        if (onRescanFolder) {
+          e.preventDefault();
+          onRescanFolder();
+          return;
+        }
+      }
+
       // F7 or F4 or Ctrl+Down: Next Diff
       if (
         (e.key === 'F7' && !e.shiftKey) ||
@@ -118,5 +129,6 @@ export function useGlobalShortcuts({
     onCopyChunkToRight,
     onCopyChunkToLeft,
     onCloseActiveTab,
+    onRescanFolder,
   ]);
 }

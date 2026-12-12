@@ -8,10 +8,13 @@ import {
   copyFolderBetweenHandles,
   deleteEntryFromHandle,
 } from '../utils/folderSync';
+import { copyNativeEntry, deleteNativeEntry } from '../core/directoryScanner';
 
 interface UseFolderSyncOptions {
   leftDirHandle: FileSystemDirectoryHandle | null;
   rightDirHandle: FileSystemDirectoryHandle | null;
+  leftDirPath?: string | null;
+  rightDirPath?: string | null;
   leftEntries: FileEntry[];
   rightEntries: FileEntry[];
   setLeftEntries: React.Dispatch<React.SetStateAction<FileEntry[]>>;
@@ -23,6 +26,8 @@ interface UseFolderSyncOptions {
 export function useFolderSync({
   leftDirHandle,
   rightDirHandle,
+  leftDirPath,
+  rightDirPath,
   leftEntries,
   rightEntries,
   setLeftEntries,
@@ -35,11 +40,15 @@ export function useFolderSync({
       try {
         const sourceDirHandle = direction === 'leftToRight' ? leftDirHandle : rightDirHandle;
         const targetDirHandle = direction === 'leftToRight' ? rightDirHandle : leftDirHandle;
+        const sourceDirPath = direction === 'leftToRight' ? leftDirPath : rightDirPath;
+        const targetDirPath = direction === 'leftToRight' ? rightDirPath : leftDirPath;
         const sourceEntries = direction === 'leftToRight' ? leftEntries : rightEntries;
 
         let targetHandleMap: Map<string, FileSystemFileHandle> | undefined;
 
-        if (sourceDirHandle && targetDirHandle) {
+        if (sourceDirPath && targetDirPath) {
+          await copyNativeEntry(sourceDirPath, targetDirPath, node.path, node.isFolder);
+        } else if (sourceDirHandle && targetDirHandle) {
           if (node.isFolder) {
             targetHandleMap = await copyFolderBetweenHandles(sourceDirHandle, targetDirHandle, node.path, sourceEntries);
           } else {
@@ -68,7 +77,7 @@ export function useFolderSync({
         );
       }
     },
-    [leftDirHandle, rightDirHandle, leftEntries, rightEntries, setLeftEntries, setRightEntries, showToast, locale]
+    [leftDirHandle, rightDirHandle, leftDirPath, rightDirPath, leftEntries, rightEntries, setLeftEntries, setRightEntries, showToast, locale]
   );
 
   const handleDeleteFolderItem = useCallback(
@@ -76,14 +85,18 @@ export function useFolderSync({
       const sideLabel = side === 'left' ? '左側' : side === 'right' ? '右側' : '両側';
       try {
         if (side === 'left' || side === 'both') {
-          if (leftDirHandle) {
+          if (leftDirPath) {
+            await deleteNativeEntry(leftDirPath, node.path, node.isFolder);
+          } else if (leftDirHandle) {
             await deleteEntryFromHandle(leftDirHandle, node.path, node.isFolder);
           }
           setLeftEntries((prev) => updateEntriesAfterDelete(prev, node.path, node.isFolder));
         }
 
         if (side === 'right' || side === 'both') {
-          if (rightDirHandle) {
+          if (rightDirPath) {
+            await deleteNativeEntry(rightDirPath, node.path, node.isFolder);
+          } else if (rightDirHandle) {
             await deleteEntryFromHandle(rightDirHandle, node.path, node.isFolder);
           }
           setRightEntries((prev) => updateEntriesAfterDelete(prev, node.path, node.isFolder));
@@ -102,7 +115,7 @@ export function useFolderSync({
         );
       }
     },
-    [leftDirHandle, rightDirHandle, setLeftEntries, setRightEntries, showToast, locale]
+    [leftDirHandle, rightDirHandle, leftDirPath, rightDirPath, setLeftEntries, setRightEntries, showToast, locale]
   );
 
   return {

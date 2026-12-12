@@ -25,6 +25,7 @@ import { useFolderSync } from './hooks/useFolderSync';
 import { useFolderCompare } from './hooks/useFolderCompare';
 import { useSessionPersistence } from './hooks/useSessionPersistence';
 import { useEditorZoom } from './hooks/useEditorZoom';
+import { useTauriDesktopIntegration } from './hooks/useTauriDesktopIntegration';
 
 // Components
 import { AppHeader } from './components/AppHeader';
@@ -182,6 +183,8 @@ export const App: React.FC = () => {
     setLeftDirHandle,
     rightDirHandle,
     setRightDirHandle,
+    leftDirPath,
+    rightDirPath,
     leftFallbackFiles,
     rightFallbackFiles,
     leftEntries,
@@ -198,6 +201,7 @@ export const App: React.FC = () => {
     handleResetFolderCompare,
     handleOpenFileDiffFromTable,
     handleCompareFoldersFromDialog,
+    handleCompareNativeFolders,
   } = useFolderCompare({
     tabs,
     setTabs,
@@ -219,6 +223,8 @@ export const App: React.FC = () => {
   const { handleCopyFolderItem, handleDeleteFolderItem } = useFolderSync({
     leftDirHandle,
     rightDirHandle,
+    leftDirPath,
+    rightDirPath,
     leftEntries,
     rightEntries,
     setLeftEntries,
@@ -342,6 +348,7 @@ export const App: React.FC = () => {
     onCopyChunkToRight: handleCopyChunkToRight,
     onCopyChunkToLeft: handleCopyChunkToLeft,
     onCloseActiveTab: () => activeTabId && handleCloseTab(activeTabId),
+    onRescanFolder: activeTab?.type === 'folder' ? handleExecuteFolderCompare : undefined,
   });
 
   // Automatic syntax detection
@@ -435,6 +442,8 @@ export const App: React.FC = () => {
       encoding: rightOpened.encoding,
       imageUrl: rightOpened.imageUrl,
       handle: rightOpened.handle,
+      source: rightOpened.source,
+      fullPath: rightOpened.fullPath,
       lastModified: rightOpened.lastModified,
       isDirty: false,
       size: rightOpened.size,
@@ -462,6 +471,20 @@ export const App: React.FC = () => {
       'success'
     );
   };
+
+  // Tauri desktop integrations (CLI arguments startup + OS native Drag & Drop)
+  useTauriDesktopIntegration({
+    onOpenNativeFile: (side, opened) => {
+      updateFileState(side, opened);
+      showToast(t.toasts.openedFile(side === 'left' ? 'Left' : 'Right', opened.name));
+    },
+    onCompareNativeFiles: (leftOpened, rightOpened) => {
+      handleCompareFilesFromDialog(leftOpened, rightOpened, false, false);
+    },
+    onCompareNativeFolders: handleCompareNativeFolders,
+    showToast,
+    locale,
+  });
 
 
 
