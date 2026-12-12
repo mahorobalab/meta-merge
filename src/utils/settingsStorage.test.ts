@@ -15,6 +15,7 @@ import {
   resetSettings,
   exportSettingsJson,
   importSettingsJson,
+  normalizeGithubRepoUrl,
   type MetaMergeSettings,
   type WhitespaceMode,
 } from './settingsStorage';
@@ -327,5 +328,34 @@ describe('settingsStorage - cross-setting consistency & non-contradiction invari
       respectGitIgnore: false,
       ignorePatterns: ['dist'],
     });
+  });
+
+  it('normalizes and deduplicates GitHub plugin repo URLs safely', () => {
+    expect(normalizeGithubRepoUrl('mahorobalab/metamerge-plugin-xlsx')).toBe(
+      'https://github.com/mahorobalab/metamerge-plugin-xlsx'
+    );
+    expect(normalizeGithubRepoUrl('https://github.com/mahorobalab/demo.git/')).toBe(
+      'https://github.com/mahorobalab/demo'
+    );
+    expect(normalizeGithubRepoUrl('http://evil.example.com/a/b')).toBeNull();
+    expect(normalizeGithubRepoUrl('not a repo')).toBeNull();
+
+    const sanitized = sanitizeSettings({
+      plugins: {
+        enabled: true,
+        localDir: '  D:\\plugins  ',
+        disabledPluginIds: ['zero:a.py', 'zero:a.py', ''],
+        githubRepos: [
+          { url: 'mahorobalab/sample', enabled: true },
+          { url: 'https://github.com/mahorobalab/sample.git', enabled: false },
+          { url: 'invalid-url', enabled: true },
+        ],
+      },
+    });
+    expect(sanitized.plugins.localDir).toBe('D:\\plugins');
+    expect(sanitized.plugins.disabledPluginIds).toEqual(['zero:a.py']);
+    expect(sanitized.plugins.githubRepos).toEqual([
+      { url: 'https://github.com/mahorobalab/sample', enabled: true },
+    ]);
   });
 });

@@ -1,8 +1,13 @@
 mod compare;
+mod plugins;
 
 use compare::{
     compare_directories_impl, metadata_modified_ms, scan_directory_impl,
     NativeDirectoryCompareResult, NativeScannedEntry,
+};
+use plugins::{
+    default_plugins_dir, discover_plugins_impl, ensure_plugins_dirs, execute_plugin_impl,
+    DiscoveredPlugin, PluginRunResult,
 };
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -236,6 +241,68 @@ fn get_cli_args() -> Vec<String> {
     std::env::args().skip(1).collect()
 }
 
+#[tauri::command]
+fn get_default_plugins_dir() -> Result<String, String> {
+    let dir = default_plugins_dir();
+    ensure_plugins_dirs(&dir)?;
+    Ok(dir.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn discover_plugins(dir_path: Option<String>) -> Result<Vec<DiscoveredPlugin>, String> {
+    let target = match dir_path {
+        Some(p) if !p.trim().is_empty() => PathBuf::from(p),
+        _ => {
+            let def = default_plugins_dir();
+            let _ = ensure_plugins_dirs(&def);
+            def
+        }
+    };
+    discover_plugins_impl(&target)
+}
+
+#[tauri::command]
+fn open_plugins_folder(dir_path: Option<String>) -> Result<(), String> {
+    let target = match dir_path {
+        Some(p) if !p.trim().is_empty() => PathBuf::from(p),
+        _ => default_plugins_dir(),
+    };
+    ensure_plugins_dirs(&target)?;
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer")
+            .arg(&target)
+            .spawn()
+            .map_err(|e| format!("Failed to open Explorer: {}", e))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&target)
+            .spawn()
+            .map_err(|e| format!("Failed to open Finder: {}", e))?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&target)
+            .spawn()
+            .map_err(|e| format!("Failed to open file manager: {}", e))?;
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+fn run_plugin(
+    plugin: DiscoveredPlugin,
+    file_path: Option<String>,
+    stdin_text: Option<String>,
+) -> Result<PluginRunResult, String> {
+    execute_plugin_impl(&plugin, file_path.as_deref(), stdin_text.as_deref())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -251,6 +318,10 @@ pub fn run() {
             copy_native_entry,
             delete_native_entry,
             get_cli_args,
+            get_default_plugins_dir,
+            discover_plugins,
+            open_plugins_folder,
+            run_plugin,
         ])
         .run(tauri::generate_context!())
         .expect("error while running MetaMerge Tauri application");

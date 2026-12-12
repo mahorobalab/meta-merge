@@ -10,6 +10,11 @@ export type RenderWhitespaceOption = 'none' | 'selection' | 'boundary' | 'all';
 export type WordWrapOption = 'off' | 'on';
 export type TabSizeOption = 2 | 4 | 8;
 
+export interface GithubPluginRepo {
+  url: string;
+  enabled: boolean;
+}
+
 export interface MetaMergeSettings {
   version: number;
   general: {
@@ -35,6 +40,12 @@ export interface MetaMergeSettings {
     ignoreFieldsCommaSpec: string;
     ignoreFieldsTabSpec: string;
     regexReplaceRules: RegexReplaceRule[];
+  };
+  plugins: {
+    enabled: boolean;
+    localDir: string;
+    disabledPluginIds: string[];
+    githubRepos: GithubPluginRepo[];
   };
   editor: {
     renderWhitespace: RenderWhitespaceOption;
@@ -79,6 +90,12 @@ export const DEFAULT_SETTINGS: MetaMergeSettings = {
     ignoreFieldsCommaSpec: '',
     ignoreFieldsTabSpec: '',
     regexReplaceRules: [],
+  },
+  plugins: {
+    enabled: true,
+    localDir: '',
+    disabledPluginIds: [],
+    githubRepos: [],
   },
   editor: {
     renderWhitespace: 'selection',
@@ -125,6 +142,46 @@ export function sanitizeIgnorePatterns(patterns: unknown): string[] {
   return cleaned;
 }
 
+/**
+ * Normalizes a GitHub repository reference (`user/repo` or `https://github.com/user/repo(.git)`).
+ * Returns null if the input is not a valid GitHub repo reference.
+ */
+export function normalizeGithubRepoUrl(input: string): string | null {
+  const trimmed = input.trim().replace(/\/+$/, '').replace(/\.git$/i, '');
+  if (!trimmed) return null;
+
+  // Short form: owner/repo
+  const shortMatch = /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/.exec(trimmed);
+  if (shortMatch) {
+    return `https://github.com/${shortMatch[1]}/${shortMatch[2]}`;
+  }
+
+  // Full HTTPS URL
+  const urlMatch = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)$/i.exec(trimmed);
+  if (urlMatch) {
+    return `https://github.com/${urlMatch[1]}/${urlMatch[2]}`;
+  }
+
+  return null;
+}
+
+export function sanitizeGithubRepos(repos: unknown): GithubPluginRepo[] {
+  if (!Array.isArray(repos)) return [];
+  const seen = new Set<string>();
+  const cleaned: GithubPluginRepo[] = [];
+  for (const item of repos) {
+    if (!isRecord(item) || typeof item.url !== 'string') continue;
+    const normalized = normalizeGithubRepoUrl(item.url);
+    if (!normalized || seen.has(normalized.toLowerCase())) continue;
+    seen.add(normalized.toLowerCase());
+    cleaned.push({
+      url: normalized,
+      enabled: typeof item.enabled === 'boolean' ? item.enabled : true,
+    });
+  }
+  return cleaned;
+}
+
 export function sanitizeRegexRules(rules: unknown): RegexReplaceRule[] {
   if (!Array.isArray(rules)) return [];
   const cleaned: RegexReplaceRule[] = [];
@@ -151,6 +208,7 @@ export function sanitizeSettings(raw: unknown): MetaMergeSettings {
       compare: { ...DEFAULT_SETTINGS.compare },
       folder: { ...DEFAULT_SETTINGS.folder, ignorePatterns: [...DEFAULT_SETTINGS.folder.ignorePatterns] },
       prediff: { ...DEFAULT_SETTINGS.prediff, regexReplaceRules: [] },
+      plugins: { ...DEFAULT_SETTINGS.plugins, disabledPluginIds: [], githubRepos: [] },
       editor: { ...DEFAULT_SETTINGS.editor },
     };
   }
@@ -159,6 +217,7 @@ export function sanitizeSettings(raw: unknown): MetaMergeSettings {
   const rawCompare = isRecord(raw.compare) ? raw.compare : {};
   const rawFolder = isRecord(raw.folder) ? raw.folder : {};
   const rawPrediff = isRecord(raw.prediff) ? raw.prediff : {};
+  const rawPlugins = isRecord(raw.plugins) ? raw.plugins : {};
   const rawEditor = isRecord(raw.editor) ? raw.editor : {};
 
   return {
@@ -194,6 +253,21 @@ export function sanitizeSettings(raw: unknown): MetaMergeSettings {
       ignoreFieldsTabSpec:
         typeof rawPrediff.ignoreFieldsTabSpec === 'string' ? rawPrediff.ignoreFieldsTabSpec.trim() : '',
       regexReplaceRules: sanitizeRegexRules(rawPrediff.regexReplaceRules),
+    },
+    plugins: {
+      enabled: pickBool(rawPlugins.enabled, DEFAULT_SETTINGS.plugins.enabled),
+      localDir: typeof rawPlugins.localDir === 'string' ? rawPlugins.localDir.trim() : '',
+      disabledPluginIds: Array.isArray(rawPlugins.disabledPluginIds)
+        ? Array.from(
+            new Set(
+              rawPlugins.disabledPluginIds
+                .filter((id): id is string => typeof id === 'string')
+                .map((id) => id.trim())
+                .filter(Boolean)
+            )
+          )
+        : [],
+      githubRepos: sanitizeGithubRepos(rawPlugins.githubRepos),
     },
     editor: {
       renderWhitespace: pickEnum(rawEditor.renderWhitespace, VALID_RENDER_WHITESPACE, DEFAULT_SETTINGS.editor.renderWhitespace),

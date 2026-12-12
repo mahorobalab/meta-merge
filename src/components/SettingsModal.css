@@ -222,6 +222,44 @@
   gap: 6px;
 }
 
+.settings-notice-box {
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  margin-bottom: 14px;
+}
+
+.settings-plugin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-subtle);
+}
+
+.settings-plugin-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.settings-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  background: var(--diff-modified-bg);
+  color: var(--diff-modified);
+  vertical-align: middle;
+}
+
 .settings-modal-footer {
   display: flex;
   align-items: center;

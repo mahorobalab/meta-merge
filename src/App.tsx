@@ -114,6 +114,7 @@ export const App: React.FC = () => {
     updateCompare,
     updateFolder,
     updatePrediff,
+    updatePlugins,
     updateEditor,
     replaceSettings,
     resetSettings,
@@ -904,6 +905,7 @@ export const App: React.FC = () => {
         onUpdateCompare={updateCompare}
         onUpdateFolder={updateFolder}
         onUpdatePrediff={updatePrediff}
+        onUpdatePlugins={updatePlugins}
         onUpdateEditor={updateEditor}
         onReplaceSettings={replaceSettings}
         onResetSettings={resetSettings}

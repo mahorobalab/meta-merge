@@ -50,6 +50,15 @@ export function useAppSettings() {
     );
   }, []);
 
+  const updatePlugins = useCallback((patch: Partial<MetaMergeSettings['plugins']>) => {
+    setSettings((prev) =>
+      sanitizeSettings({
+        ...prev,
+        plugins: { ...prev.plugins, ...patch },
+      })
+    );
+  }, []);
+
   const updateEditor = useCallback((patch: Partial<MetaMergeSettings['editor']>) => {
     setSettings((prev) =>
       sanitizeSettings({
@@ -74,6 +83,7 @@ export function useAppSettings() {
     updateCompare,
     updateFolder,
     updatePrediff,
+    updatePlugins,
     updateEditor,
     replaceSettings,
     resetSettings: handleResetSettings,

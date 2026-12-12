@@ -5,6 +5,7 @@ import {
   SlidersHorizontal,
   FolderGit2,
   Filter,
+  Puzzle,
   Code2,
   RotateCcw,
   Download,
@@ -13,10 +14,13 @@ import {
   Moon,
   Plus,
   Trash2,
+  FolderOpen,
+  RefreshCw,
 } from 'lucide-react';
 import {
   exportSettingsJson,
   importSettingsJson,
+  normalizeGithubRepoUrl,
   sanitizeIgnorePatterns,
   type MetaMergeSettings,
   type WhitespaceMode,
@@ -26,9 +30,23 @@ import {
   type TabSizeOption,
 } from '../utils/settingsStorage';
 import { exportFileWithPicker } from '../core/fileStorage';
+import { openDirectoryPathWithTauri } from '../core/directoryScanner';
+import { isTauriRuntime } from '../core/platform';
+import {
+  discoverNativePlugins,
+  getDefaultPluginsDir,
+  openNativePluginsFolder,
+  type DiscoveredPlugin,
+} from '../core/pluginClient';
 import './SettingsModal.css';
 
-type SettingsSection = 'general' | 'compareGeneral' | 'compareFolder' | 'comparePrediff' | 'editor';
+type SettingsSection =
+  | 'general'
+  | 'compareGeneral'
+  | 'compareFolder'
+  | 'comparePrediff'
+  | 'editor'
+  | 'plugins';
 
 export interface SettingsModalProps {
   isOpen: boolean;
@@ -41,6 +59,7 @@ export interface SettingsModalProps {
   onUpdateCompare: (patch: Partial<MetaMergeSettings['compare']>) => void;
   onUpdateFolder: (patch: Partial<MetaMergeSettings['folder']>) => void;
   onUpdatePrediff: (patch: Partial<MetaMergeSettings['prediff']>) => void;
+  onUpdatePlugins: (patch: Partial<MetaMergeSettings['plugins']>) => void;
   onUpdateEditor: (patch: Partial<MetaMergeSettings['editor']>) => void;
   onReplaceSettings: (next: MetaMergeSettings) => void;
   onResetSettings: () => void;
@@ -58,6 +77,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateCompare,
   onUpdateFolder,
   onUpdatePrediff,
+  onUpdatePlugins,
   onUpdateEditor,
   onReplaceSettings,
   onResetSettings,
@@ -65,8 +85,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 }) => {
   const [activeSection, setActiveSection] = useState<SettingsSection>('compareGeneral');
   const [patternsDraft, setPatternsDraft] = useState<string>(() => settings.folder.ignorePatterns.join('\n'));
+  const [discoveredPlugins, setDiscoveredPlugins] = useState<DiscoveredPlugin[]>([]);
+  const [defaultPluginsDir, setDefaultPluginsDir] = useState<string>('');
+  const [githubInput, setGithubInput] = useState<string>('');
+  const [isScanningPlugins, setIsScanningPlugins] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isJa = locale === 'ja';
+  const isDesktop = isTauriRuntime();
+
+  const handleScanPlugins = async (dirOverride?: string) => {
+    if (!isDesktop) return;
+    setIsScanningPlugins(true);
+    try {
+      const defDir = defaultPluginsDir || (await getDefaultPluginsDir());
+      if (defDir && !defaultPluginsDir) setDefaultPluginsDir(defDir);
+      const list = await discoverNativePlugins(dirOverride ?? settings.plugins.localDir);
+      setDiscoveredPlugins(list);
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to scan plugins', 'error');
+    } finally {
+      setIsScanningPlugins(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -170,6 +210,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             >
               <Code2 size={15} />
               <span>{isJa ? 'エディター' : 'Editor'}</span>
+            </button>
+            <button
+              className={`settings-nav-item ${activeSection === 'plugins' ? 'active' : ''}`}
+              onClick={() => {
+                setActiveSection('plugins');
+                void handleScanPlugins();
+              }}
+            >
+              <Puzzle size={15} />
+              <span>{isJa ? 'プラグイン' : 'Plugins'}</span>
             </button>
           </aside>
 
@@ -611,6 +661,187 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <div className="settings-label">{isJa ? 'ミニマップを表示' : 'Show Minimap'}</div>
                     </div>
                   </label>
+                </div>
+              </div>
+            )}
+
+            {activeSection === 'plugins' && (
+              <div className="settings-panel">
+                <h3>{isJa ? 'プラグイン (CLI / スクリプト)' : 'Plugins (CLI / Scripts)'}</h3>
+
+                <div className="settings-group">
+                  <label className="settings-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={settings.plugins.enabled}
+                      onChange={(e) => onUpdatePlugins({ enabled: e.target.checked })}
+                    />
+                    <div>
+                      <div className="settings-label">{isJa ? '外部プラグインを有効にする' : 'Enable external plugins'}</div>
+                      <div className="settings-desc">
+                        {isJa
+                          ? 'plugin.json（推奨）またはゼロコンフィグ規約（unpack-*.py / prediff-*.js / script-*.ps1）で自動認識します'
+                          : 'Discovers plugin.json manifests or zero-config scripts (unpack-*.py, prediff-*.js, script-*.ps1)'}
+                      </div>
+                    </div>
+                  </label>
+                </div>
+
+                {!isDesktop && (
+                  <div className="settings-notice-box">
+                    {isJa
+                      ? '外部 CLI / スクリプトプラグインの実行は Tauri デスクトップ版で利用できます（Web 版ではビルトインのエディタースクリプト＆前処理フィルターが利用可能です）。'
+                      : 'External CLI/script plugins run in the Tauri Desktop app (built-in Editor Scripts & Pre-diff Filters work on Web).'}
+                  </div>
+                )}
+
+                <div className="settings-group">
+                  <div className="settings-group-title">{isJa ? '① ローカルプラグインフォルダ' : '1. Local Plugins Directory'}</div>
+                  <div className="settings-regex-row">
+                    <input
+                      type="text"
+                      className="settings-text-input"
+                      value={settings.plugins.localDir}
+                      placeholder={defaultPluginsDir || (isJa ? '既定フォルダ (自動設定)' : 'Default plugins folder')}
+                      onChange={(e) => onUpdatePlugins({ localDir: e.target.value })}
+                    />
+                    {isDesktop && (
+                      <>
+                        <button
+                          className="btn-secondary"
+                          style={{ whiteSpace: 'nowrap' }}
+                          onClick={async () => {
+                            const picked = await openDirectoryPathWithTauri();
+                            if (picked) {
+                              onUpdatePlugins({ localDir: picked });
+                              await handleScanPlugins(picked);
+                            }
+                          }}
+                        >
+                          {isJa ? '選択' : 'Browse'}
+                        </button>
+                        <button
+                          className="btn-secondary"
+                          title={isJa ? 'フォルダを開く' : 'Open folder'}
+                          onClick={() => void openNativePluginsFolder(settings.plugins.localDir)}
+                        >
+                          <FolderOpen size={14} />
+                        </button>
+                        <button
+                          className="btn-secondary"
+                          title={isJa ? '再スキャン' : 'Rescan'}
+                          disabled={isScanningPlugins}
+                          onClick={() => void handleScanPlugins()}
+                        >
+                          <RefreshCw size={14} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  {isDesktop && (
+                    <div className="settings-plugin-list">
+                      {discoveredPlugins.length === 0 ? (
+                        <div className="settings-desc">
+                          {isJa
+                            ? '検出されたプラグインはありません。フォルダを開いて unpack-xlsx.py 等を配置して「再スキャン」を押してください。'
+                            : 'No plugins detected yet. Place scripts or plugin.json folders in the directory and click Rescan.'}
+                        </div>
+                      ) : (
+                        discoveredPlugins.map((plugin) => {
+                          const isDisabled = settings.plugins.disabledPluginIds.includes(plugin.id);
+                          return (
+                            <label key={plugin.id} className="settings-plugin-item">
+                              <input
+                                type="checkbox"
+                                checked={!isDisabled}
+                                onChange={(e) => {
+                                  const next = e.target.checked
+                                    ? settings.plugins.disabledPluginIds.filter((id) => id !== plugin.id)
+                                    : [...settings.plugins.disabledPluginIds, plugin.id];
+                                  onUpdatePlugins({ disabledPluginIds: next });
+                                }}
+                              />
+                              <div style={{ flex: 1 }}>
+                                <div className="settings-label">
+                                  {plugin.name}{' '}
+                                  <span className="settings-badge">{plugin.kind}</span>{' '}
+                                  <span className="settings-badge">{plugin.source}</span>
+                                </div>
+                                <div className="settings-desc">
+                                  {plugin.description}
+                                  {plugin.extensions.length > 0 ? ` [${plugin.extensions.join(', ')}]` : ''}
+                                </div>
+                              </div>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="settings-group">
+                  <div className="settings-group-title">{isJa ? '② GitHub リポジトリ登録' : '2. GitHub Plugin Repositories'}</div>
+                  <div className="settings-regex-row">
+                    <input
+                      type="text"
+                      className="settings-text-input"
+                      value={githubInput}
+                      placeholder="owner/repo or https://github.com/owner/repo"
+                      onChange={(e) => setGithubInput(e.target.value)}
+                    />
+                    <button
+                      className="btn-secondary"
+                      style={{ whiteSpace: 'nowrap' }}
+                      onClick={() => {
+                        const normalized = normalizeGithubRepoUrl(githubInput);
+                        if (!normalized) {
+                          showToast(
+                            isJa
+                              ? '有効な GitHub URL または owner/repo 形式で入力してください'
+                              : 'Enter a valid GitHub URL or owner/repo',
+                            'warning'
+                          );
+                          return;
+                        }
+                        onUpdatePlugins({
+                          githubRepos: [...settings.plugins.githubRepos, { url: normalized, enabled: true }],
+                        });
+                        setGithubInput('');
+                      }}
+                    >
+                      <Plus size={13} /> {isJa ? '追加' : 'Add'}
+                    </button>
+                  </div>
+
+                  {settings.plugins.githubRepos.map((repo, idx) => (
+                    <div key={repo.url} className="settings-regex-row">
+                      <input
+                        type="checkbox"
+                        checked={repo.enabled}
+                        onChange={(e) => {
+                          const next = [...settings.plugins.githubRepos];
+                          next[idx] = { ...repo, enabled: e.target.checked };
+                          onUpdatePlugins({ githubRepos: next });
+                        }}
+                      />
+                      <span className="settings-label" style={{ flex: 1, fontSize: '0.8rem' }}>
+                        {repo.url}
+                      </span>
+                      <button
+                        className="settings-close-btn"
+                        title={isJa ? '削除' : 'Remove'}
+                        onClick={() => {
+                          onUpdatePlugins({
+                            githubRepos: settings.plugins.githubRepos.filter((_, i) => i !== idx),
+                          });
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
