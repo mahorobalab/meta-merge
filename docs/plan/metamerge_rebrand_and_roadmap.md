@@ -184,9 +184,10 @@ WinMerge の「展開（`unpack`）・前処理（`prediff`）・エディタ操
 - **ハイブリッド認識 & 遅延ロード**:
   - サブフォルダに `plugin.json` があれば優先読込（起動時は軽量スキャンのみ、比較時に遅延実行）。
   - `plugin.json` が無くても、命名規則（`unpack-xlsx.py`, `prediff-log.js`, `script-sort_lines.ps1` 等）＋拡張子から自動推論して即動作。
-- **設定画面「プラグイン」タブ**:
+- **設定画面「プラグイン」タブ & 公式レジストリ（SchemaStore 方式）**:
   - ① ローカルプラグインフォルダパス設定（＋「フォルダを開く」＋「再スキャン」）
   - ② GitHub リポジトリ URL 登録（`plugins/` 手動配置と `plugins/.installed/` 取得キャッシュを分離、有効/無効・手動更新・削除、外部 CLI にはセキュリティ警告）
+  - **公式プラグインレジストリ（`mahorobalab/meta-merge-plugins`）**: SchemaStore / Obsidian Community Plugins 方式を採用し、PR 審査で承認された公式・コミュニティプラグイン一覧（`registry.json`）と公式スタータープラグイン群（`plugins/`）を単一リポジトリで管理（サーバー維持費ゼロ）。MetaMerge 本体には初期状態 `enabled: false`（Zero-Server 原則維持）でプリ登録し、単体プラグイン（`plugin.json`）とストア型（`registry.json`）の両方を扱える構成とする。
 
 ---
 

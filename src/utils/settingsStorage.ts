@@ -55,6 +55,8 @@ export interface MetaMergeSettings {
   };
 }
 
+export const OFFICIAL_PLUGIN_REGISTRY_URL = 'https://github.com/mahorobalab/meta-merge-plugins';
+
 export const DEFAULT_IGNORE_PATTERNS: readonly string[] = [
   '.git',
   'node_modules',
@@ -95,7 +97,12 @@ export const DEFAULT_SETTINGS: MetaMergeSettings = {
     enabled: true,
     localDir: '',
     disabledPluginIds: [],
-    githubRepos: [],
+    githubRepos: [
+      {
+        url: OFFICIAL_PLUGIN_REGISTRY_URL,
+        enabled: false,
+      },
+    ],
   },
   editor: {
     renderWhitespace: 'selection',
@@ -208,7 +215,11 @@ export function sanitizeSettings(raw: unknown): MetaMergeSettings {
       compare: { ...DEFAULT_SETTINGS.compare },
       folder: { ...DEFAULT_SETTINGS.folder, ignorePatterns: [...DEFAULT_SETTINGS.folder.ignorePatterns] },
       prediff: { ...DEFAULT_SETTINGS.prediff, regexReplaceRules: [] },
-      plugins: { ...DEFAULT_SETTINGS.plugins, disabledPluginIds: [], githubRepos: [] },
+      plugins: {
+        ...DEFAULT_SETTINGS.plugins,
+        disabledPluginIds: [],
+        githubRepos: DEFAULT_SETTINGS.plugins.githubRepos.map((r) => ({ ...r })),
+      },
       editor: { ...DEFAULT_SETTINGS.editor },
     };
   }
@@ -267,7 +278,10 @@ export function sanitizeSettings(raw: unknown): MetaMergeSettings {
             )
           )
         : [],
-      githubRepos: sanitizeGithubRepos(rawPlugins.githubRepos),
+      githubRepos:
+        rawPlugins.githubRepos !== undefined
+          ? sanitizeGithubRepos(rawPlugins.githubRepos)
+          : DEFAULT_SETTINGS.plugins.githubRepos.map((r) => ({ ...r })),
     },
     editor: {
       renderWhitespace: pickEnum(rawEditor.renderWhitespace, VALID_RENDER_WHITESPACE, DEFAULT_SETTINGS.editor.renderWhitespace),

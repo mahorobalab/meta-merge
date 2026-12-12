@@ -16,12 +16,14 @@ import {
   Trash2,
   FolderOpen,
   RefreshCw,
+  ExternalLink,
 } from 'lucide-react';
 import {
   exportSettingsJson,
   importSettingsJson,
   normalizeGithubRepoUrl,
   sanitizeIgnorePatterns,
+  OFFICIAL_PLUGIN_REGISTRY_URL,
   type MetaMergeSettings,
   type WhitespaceMode,
   type FolderCompareMethod,
@@ -782,7 +784,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 <div className="settings-group">
-                  <div className="settings-group-title">{isJa ? '② GitHub リポジトリ登録' : '2. GitHub Plugin Repositories'}</div>
+                  <div className="settings-group-title">{isJa ? '② GitHub プラグイン／公式ストア登録' : '2. GitHub Plugin & Registry Repositories'}</div>
+                  <div className="settings-desc">
+                    {isJa
+                      ? '単体プラグイン（plugin.json）または公式ストア形式（registry.json）の GitHub リポジトリを登録できます。既定の公式レジストリは Zero-Server 原則のため初期状態 OFF です。'
+                      : 'Register single plugin repos (plugin.json) or registry catalogs (registry.json). The official registry is disabled by default to preserve Zero-Server.'}
+                  </div>
                   <div className="settings-regex-row">
                     <input
                       type="text"
@@ -826,9 +833,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           onUpdatePlugins({ githubRepos: next });
                         }}
                       />
-                      <span className="settings-label" style={{ flex: 1, fontSize: '0.8rem' }}>
-                        {repo.url}
+                      <span className="settings-label" style={{ flex: 1, fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span>{repo.url}</span>
+                        {repo.url.toLowerCase() === OFFICIAL_PLUGIN_REGISTRY_URL.toLowerCase() && (
+                          <span className="settings-badge">{isJa ? '公式レジストリ' : 'Official Registry'}</span>
+                        )}
                       </span>
+                      <a
+                        className="settings-close-btn"
+                        href={repo.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={isJa ? 'GitHub で開く' : 'Open on GitHub'}
+                      >
+                        <ExternalLink size={14} />
+                      </a>
                       <button
                         className="settings-close-btn"
                         title={isJa ? '削除' : 'Remove'}

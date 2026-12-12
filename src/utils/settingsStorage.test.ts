@@ -16,6 +16,7 @@ import {
   exportSettingsJson,
   importSettingsJson,
   normalizeGithubRepoUrl,
+  OFFICIAL_PLUGIN_REGISTRY_URL,
   type MetaMergeSettings,
   type WhitespaceMode,
 } from './settingsStorage';
@@ -67,6 +68,9 @@ describe('settingsStorage - individual settings & sanitization', () => {
     expect(defaults.editor.wordWrap).toBe('off');
     expect(defaults.editor.tabSize).toBe(2);
     expect(defaults.editor.minimap).toBe(true);
+    expect(defaults.plugins.githubRepos).toEqual([
+      { url: OFFICIAL_PLUGIN_REGISTRY_URL, enabled: false },
+    ]);
   });
 
   it('sanitizes invalid enum values, invalid types, and out-of-range tabSize safely', () => {
