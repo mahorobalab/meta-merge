@@ -1,5 +1,5 @@
 import React from 'react';
-import { GitCompare, ShieldCheck, CheckCircle2, AlertCircle, Sun, Moon } from 'lucide-react';
+import { GitCompare, ShieldCheck, CheckCircle2, AlertCircle, Sun, Moon, Settings } from 'lucide-react';
 import { useTranslation, type Locale } from '../i18n/I18nContext';
 import { LanguageDropdown } from './LanguageDropdown';
 
@@ -13,6 +13,7 @@ export interface AppHeaderProps {
   onToggleLocale?: () => void;
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
+  onOpenSettings?: () => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -23,6 +24,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   locale,
   theme,
   onToggleTheme,
+  onOpenSettings,
 }) => {
   const { t } = useTranslation();
 
@@ -96,6 +98,18 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
             </>
           )}
         </button>
+        {/* Settings Button */}
+        {onOpenSettings && (
+          <button
+            className="btn-secondary"
+            style={{ padding: '3px 8px', fontSize: '0.75rem' }}
+            onClick={onOpenSettings}
+            title={locale === 'ja' ? '設定を開く (Ctrl+,)' : 'Open Settings (Ctrl+,)'}
+          >
+            <Settings size={13} />
+            <span>{locale === 'ja' ? '設定' : 'Settings'}</span>
+          </button>
+        )}
       </div>
     </header>
   );

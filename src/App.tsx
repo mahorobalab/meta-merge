@@ -11,7 +11,7 @@ import {
 import type { FileEntry } from './utils/diffMatcher';
 import { generateUnifiedDiff, generateHtmlReport } from './utils/diffExporter';
 import { detectLanguage } from './utils/languageDetector';
-import { areTextsEqual, type NormalizeOptions } from './utils/textNormalizer';
+import { areTextsEqual } from './utils/textNormalizer';
 import { useTranslation } from './i18n/I18nContext';
 
 // Types
@@ -26,6 +26,13 @@ import { useFolderCompare } from './hooks/useFolderCompare';
 import { useSessionPersistence } from './hooks/useSessionPersistence';
 import { useEditorZoom } from './hooks/useEditorZoom';
 import { useTauriDesktopIntegration } from './hooks/useTauriDesktopIntegration';
+import { useAppSettings } from './hooks/useAppSettings';
+import {
+  buildFolderCompareConfig,
+  buildNormalizeOptions,
+  isWhitespaceIgnoredInToolbar,
+  toggleToolbarWhitespaceMode,
+} from './utils/settingsStorage';
 
 // Components
 import { AppHeader } from './components/AppHeader';
@@ -38,6 +45,7 @@ import { DiffContextMenu } from './components/DiffContextMenu';
 import { OpenDialog } from './components/OpenDialog';
 import { EmptyWorkspace } from './components/EmptyWorkspace';
 import { AboutModal } from './components/AboutModal';
+import { SettingsModal } from './components/SettingsModal';
 import { MobileNoticeModal } from './components/MobileNoticeModal';
 import { shouldShowAboutOnStartup, markAboutAsShown } from './utils/aboutStorage';
 import { isMobileEnvironment, hasDismissedMobileNotice, setDismissedMobileNotice } from './utils/deviceDetector';
@@ -96,6 +104,23 @@ export const App: React.FC = () => {
     isDirty: false,
     size: DEFAULT_RIGHT_DEMO.length,
   });
+
+  // Persistent App Settings (WinMerge-inspired Options)
+  const {
+    settings,
+    updateGeneral,
+    updateCompare,
+    updateFolder,
+    updateEditor,
+    replaceSettings,
+    resetSettings,
+  } = useAppSettings();
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+
+  const normalizeOptions = buildNormalizeOptions(settings);
+  const ignoreTrimWhitespace = isWhitespaceIgnoredInToolbar(settings);
+  const renderSideBySide = settings.compare.renderSideBySide;
+  const folderCompareConfig = buildFolderCompareConfig(settings);
 
   // Dialog & Notification state
   const [isOpenDialogOpen, setIsOpenDialogOpen] = useState(false);
@@ -217,6 +242,7 @@ export const App: React.FC = () => {
     t,
     leftDirInputRef,
     rightDirInputRef,
+    folderCompareConfig,
   });
 
   // Folder synchronization hook (copy / delete directly between left & right folders)
@@ -257,15 +283,6 @@ export const App: React.FC = () => {
     setRightEntries,
     showToast,
     locale,
-  });
-
-  // Diff Options
-  const [ignoreTrimWhitespace, setIgnoreTrimWhitespace] = useState(true);
-  const [renderSideBySide, setRenderSideBySide] = useState(true);
-  const [normalizeOptions, setNormalizeOptions] = useState<NormalizeOptions>({
-    ignoreLineEndings: true,
-    ignoreLeadingTrailingWhitespace: false,
-    ignoreBlankLines: false,
   });
 
   // Theme state ('dark' | 'light')
@@ -349,17 +366,14 @@ export const App: React.FC = () => {
     onCopyChunkToLeft: handleCopyChunkToLeft,
     onCloseActiveTab: () => activeTabId && handleCloseTab(activeTabId),
     onRescanFolder: activeTab?.type === 'folder' ? handleExecuteFolderCompare : undefined,
+    onOpenSettings: () => setIsSettingsOpen(true),
   });
 
   // Automatic syntax detection
   const language = detectLanguage(rightFile.name || leftFile.name);
 
   // Check if texts are equal according to active normalization options
-  const isMatch = areTextsEqual(leftFile.content, rightFile.content, {
-    ignoreLineEndings: normalizeOptions.ignoreLineEndings,
-    ignoreLeadingTrailingWhitespace: ignoreTrimWhitespace,
-    ignoreBlankLines: normalizeOptions.ignoreBlankLines,
-  });
+  const isMatch = areTextsEqual(leftFile.content, rightFile.content, normalizeOptions);
 
   // Open single file
   const handleOpenFile = async (side: 'left' | 'right') => {
@@ -726,6 +740,7 @@ export const App: React.FC = () => {
         onChangeLocale={setLocale}
         theme={theme}
         onToggleTheme={handleToggleTheme}
+        onOpenSettings={() => setIsSettingsOpen(true)}
       />
 
       {/* Toolbar - Placed directly below Title/Header */}
@@ -738,8 +753,8 @@ export const App: React.FC = () => {
         rightFolderName={rightFolderName}
         isScanning={isScanning}
         canCompareFolder={Boolean(
-          (leftDirHandle || (leftFallbackFiles && leftFallbackFiles.length > 0)) &&
-          (rightDirHandle || (rightFallbackFiles && rightFallbackFiles.length > 0))
+          (leftDirPath || leftDirHandle || (leftFallbackFiles && leftFallbackFiles.length > 0)) &&
+          (rightDirPath || rightDirHandle || (rightFallbackFiles && rightFallbackFiles.length > 0))
         )}
         onRescanFolder={handleExecuteFolderCompare}
         onOpenLeftFolder={() => handleOpenFolder('left')}
@@ -753,13 +768,15 @@ export const App: React.FC = () => {
         onPrevDiff={handlePrevDiff}
         onNextDiff={handleNextDiff}
         ignoreTrimWhitespace={ignoreTrimWhitespace}
-        onToggleIgnoreTrimWhitespace={() => setIgnoreTrimWhitespace(!ignoreTrimWhitespace)}
+        onToggleIgnoreTrimWhitespace={() =>
+          updateCompare({ whitespaceMode: toggleToolbarWhitespaceMode(settings.compare.whitespaceMode) })
+        }
         normalizeOptions={normalizeOptions}
         onToggleIgnoreLineEndings={() =>
-          setNormalizeOptions((prev) => ({ ...prev, ignoreLineEndings: !prev.ignoreLineEndings }))
+          updateCompare({ ignoreLineEndings: !settings.compare.ignoreLineEndings })
         }
         renderSideBySide={renderSideBySide}
-        onToggleRenderSideBySide={() => setRenderSideBySide(!renderSideBySide)}
+        onToggleRenderSideBySide={() => updateCompare({ renderSideBySide: !settings.compare.renderSideBySide })}
         onExportHtmlReport={handleExportHtmlReport}
         onExportPatch={handleExportPatch}
       />
@@ -805,6 +822,7 @@ export const App: React.FC = () => {
           language={language}
           renderSideBySide={renderSideBySide}
           ignoreTrimWhitespace={ignoreTrimWhitespace}
+          settings={settings}
           onEditorBeforeMount={handleEditorBeforeMount}
           onEditorDidMount={handleEditorDidMount}
           onDropItem={handleDropFile}
@@ -862,6 +880,23 @@ export const App: React.FC = () => {
       <AboutModal
         isOpen={isAboutOpen}
         onClose={handleCloseAbout}
+      />
+
+      {/* Settings Modal (WinMerge-inspired Options) */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        locale={locale}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+        settings={settings}
+        onUpdateGeneral={updateGeneral}
+        onUpdateCompare={updateCompare}
+        onUpdateFolder={updateFolder}
+        onUpdateEditor={updateEditor}
+        onReplaceSettings={replaceSettings}
+        onResetSettings={resetSettings}
+        showToast={showToast}
       />
 
       {/* Mobile Environment Guidance Modal */}

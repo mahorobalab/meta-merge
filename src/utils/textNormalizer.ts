@@ -9,6 +9,8 @@ export interface NormalizeOptions {
   collapseWhitespace?: boolean;
   /** Ignore blank lines (including whitespace-only lines) */
   ignoreBlankLines?: boolean;
+  /** Ignore character case differences (case-insensitive comparison) */
+  ignoreCase?: boolean;
 }
 
 /**
@@ -54,6 +56,10 @@ export function normalizeText(text: string, options: NormalizeOptions = {}): str
       if (processed.trim().length === 0) {
         continue;
       }
+    }
+
+    if (options.ignoreCase) {
+      processed = processed.toLowerCase();
     }
 
     processedLines.push(processed);

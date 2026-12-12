@@ -14,6 +14,7 @@ interface UseGlobalShortcutsOptions {
   onCopyChunkToLeft: () => void;
   onCloseActiveTab?: () => void;
   onRescanFolder?: () => void;
+  onOpenSettings?: () => void;
 }
 
 export function useGlobalShortcuts({
@@ -29,9 +30,17 @@ export function useGlobalShortcuts({
   onCopyChunkToLeft,
   onCloseActiveTab,
   onRescanFolder,
+  onOpenSettings,
 }: UseGlobalShortcutsOptions) {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+, / Cmd+,: Open Settings modal
+      if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+        e.preventDefault();
+        onOpenSettings?.();
+        return;
+      }
+
       // Ctrl+W / Ctrl+F4: Close active tab
       if (
         ((e.ctrlKey || e.metaKey) && (e.key === 'w' || e.key === 'W')) ||
@@ -130,5 +139,6 @@ export function useGlobalShortcuts({
     onCopyChunkToLeft,
     onCloseActiveTab,
     onRescanFolder,
+    onOpenSettings,
   ]);
 }

@@ -39,6 +39,11 @@ interface UseFolderCompareOptions {
   t: any;
   leftDirInputRef: React.RefObject<HTMLInputElement | null>;
   rightDirInputRef: React.RefObject<HTMLInputElement | null>;
+  folderCompareConfig?: {
+    fastMetadataMode: boolean;
+    respectGitIgnore: boolean;
+    ignorePatterns: string[];
+  };
 }
 
 export function useFolderCompare({
@@ -56,6 +61,7 @@ export function useFolderCompare({
   t,
   leftDirInputRef,
   rightDirInputRef,
+  folderCompareConfig,
 }: UseFolderCompareOptions) {
   const [leftFolderName, setLeftFolderName] = useState<string>('');
   const [rightFolderName, setRightFolderName] = useState<string>('');
@@ -222,7 +228,10 @@ export function useFolderCompare({
 
       if (leftDirPath && rightDirPath) {
         setScanProgressText(`${leftFolderName || leftDirPath} ↔ ${rightFolderName || rightDirPath}...`);
-        const nativeRes = await compareNativeDirectories(leftDirPath, rightDirPath);
+        const nativeRes = await compareNativeDirectories(leftDirPath, rightDirPath, {
+          ignorePatterns: folderCompareConfig?.ignorePatterns,
+          fastMetadataMode: folderCompareConfig?.fastMetadataMode,
+        });
         newLeftEntries = nativeRes.leftEntries;
         newRightEntries = nativeRes.rightEntries;
         elapsedMs = nativeRes.elapsedMs;
@@ -509,7 +518,10 @@ export function useFolderCompare({
       setScanProgressText(`${lName} ↔ ${rName}...`);
 
       try {
-        const nativeRes = await compareNativeDirectories(leftPath, rightPath);
+        const nativeRes = await compareNativeDirectories(leftPath, rightPath, {
+          ignorePatterns: folderCompareConfig?.ignorePatterns,
+          fastMetadataMode: folderCompareConfig?.fastMetadataMode,
+        });
         setLeftEntries(nativeRes.leftEntries);
         setRightEntries(nativeRes.rightEntries);
 

@@ -6,6 +6,7 @@ import type { FileState } from '../types/app';
 import { isImageFileName } from '../utils/imageDetector';
 import { ImageDiffViewer } from './ImageDiffViewer';
 import { useTranslation } from '../i18n/I18nContext';
+import { buildMonacoDiffOptions, DEFAULT_SETTINGS, type MetaMergeSettings } from '../utils/settingsStorage';
 
 export interface FileDiffWorkspaceProps {
   leftFile: FileState;
@@ -13,6 +14,7 @@ export interface FileDiffWorkspaceProps {
   language: string;
   renderSideBySide: boolean;
   ignoreTrimWhitespace: boolean;
+  settings?: MetaMergeSettings;
   onEditorBeforeMount?: DiffEditorProps['beforeMount'];
   onEditorDidMount?: DiffEditorProps['onMount'];
   onDropItem: (file: File, handle?: FileSystemFileHandle, side?: 'left' | 'right') => void;
@@ -28,6 +30,7 @@ export const FileDiffWorkspace: React.FC<FileDiffWorkspaceProps> = ({
   language,
   renderSideBySide,
   ignoreTrimWhitespace,
+  settings,
   onEditorBeforeMount,
   onEditorDidMount,
   onDropItem,
@@ -132,24 +135,22 @@ export const FileDiffWorkspace: React.FC<FileDiffWorkspaceProps> = ({
             beforeMount={onEditorBeforeMount}
             onMount={onEditorDidMount}
             theme={theme === 'light' ? 'vs' : 'vs-dark'}
-            options={{
-              readOnly: rightFile.readOnly ?? false,
-              originalEditable: !(leftFile.readOnly ?? false),
-              renderSideBySide,
-              useInlineViewWhenSpaceIsLimited: false,
-              ignoreTrimWhitespace,
-              automaticLayout: true,
-              fontSize: fontSize ?? 13,
-              lineHeight: lineHeight ?? 18,
-              fontFamily: "'JetBrains Mono', Consolas, 'Courier New', monospace",
-              fontLigatures: false,
-              minimap: { enabled: true },
-              scrollBeyondLastLine: false,
-              diffCodeLens: true,
-              renderValidationDecorations: 'off',
-              contextmenu: false,
-              mouseWheelZoom: false,
-            }}
+            options={buildMonacoDiffOptions(
+              settings ?? {
+                ...DEFAULT_SETTINGS,
+                compare: {
+                  ...DEFAULT_SETTINGS.compare,
+                  renderSideBySide,
+                  whitespaceMode: ignoreTrimWhitespace ? 'ignore-trim' : 'compare',
+                },
+              },
+              {
+                leftReadOnly: leftFile.readOnly ?? false,
+                rightReadOnly: rightFile.readOnly ?? false,
+                fontSize,
+                lineHeight,
+              }
+            )}
           />
         )}
       </div>
