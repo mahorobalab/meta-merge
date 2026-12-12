@@ -1,0 +1,201 @@
+/* WinMerge-style Tab Bar Styles */
+
+.metamerge-tab-bar {
+  display: flex;
+  align-items: center;
+  background-color: #1e1e22;
+  border-bottom: 1px solid var(--border-subtle);
+  height: 35px;
+  min-height: 35px;
+  user-select: none;
+  overflow: hidden;
+  padding: 0 4px;
+}
+
+.tab-scroll-container {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  height: 100%;
+}
+
+.tab-scroll-container::-webkit-scrollbar {
+  display: none;
+}
+
+.metamerge-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 12px;
+  background-color: #26262b;
+  border-right: 1px solid rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  cursor: pointer;
+  max-width: 260px;
+  position: relative;
+  transition: all 0.15s ease;
+  border-top: 2px solid transparent;
+}
+
+.metamerge-tab:hover {
+  background-color: #2e2e34;
+  color: var(--text-secondary);
+}
+
+.metamerge-tab.active {
+  background-color: var(--bg-primary);
+  color: #ffffff;
+  font-weight: 500;
+  border-top-color: #3b82f6;
+  border-bottom: 1px solid var(--bg-primary);
+}
+
+.tab-icon {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Tab actions container for dirty indicator & close button */
+.tab-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  flex-shrink: 0;
+}
+
+.tab-dirty-indicator {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #f59e0b;
+  flex-shrink: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tab-close-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  border: none;
+  cursor: pointer;
+  opacity: 0;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+  position: absolute;
+}
+
+/* Active tab: close button is always subtly visible */
+.metamerge-tab.active .tab-close-btn {
+  opacity: 0.65;
+}
+
+/* Hovering any tab: close button becomes clearly visible */
+.metamerge-tab:hover .tab-close-btn {
+  opacity: 0.85;
+}
+
+/* Hovering the close button itself: clear red feedback */
+.tab-close-btn:hover {
+  background-color: rgba(239, 68, 68, 0.25);
+  color: #ef4444 !important;
+  opacity: 1 !important;
+}
+
+/* When dirty and not hovered: show dirty dot, hide close button */
+.metamerge-tab.is-dirty:not(:hover) .tab-dirty-indicator {
+  opacity: 1;
+}
+.metamerge-tab.is-dirty:not(:hover) .tab-close-btn {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* When dirty and hovered: hide dirty dot, reveal close button */
+.metamerge-tab.is-dirty:hover .tab-dirty-indicator {
+  opacity: 0;
+}
+.metamerge-tab.is-dirty:hover .tab-close-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tab-new-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  border: none;
+  cursor: pointer;
+  margin-left: 4px;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.tab-new-btn:hover {
+  background-color: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+/* Light Theme Tab Overrides */
+[data-theme='light'] .metamerge-tab-bar {
+  background-color: #f1f5f9;
+  border-bottom-color: #e2e8f0;
+}
+
+[data-theme='light'] .metamerge-tab {
+  background-color: #e2e8f0;
+  color: #64748b;
+  border-right-color: #cbd5e1;
+}
+
+[data-theme='light'] .metamerge-tab:hover {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+[data-theme='light'] .metamerge-tab.active {
+  background-color: #ffffff;
+  color: #0f172a;
+  border-top-color: #2563eb;
+  border-bottom-color: #ffffff;
+}
+
+[data-theme='light'] .tab-close-btn:hover {
+  background-color: #cbd5e1;
+  color: #0f172a;
+}
+
+[data-theme='light'] .tab-new-btn {
+  color: #64748b;
+}
+
+[data-theme='light'] .tab-new-btn:hover {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+

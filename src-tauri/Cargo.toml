@@ -1,0 +1,26 @@
+[package]
+name = "meta-merge"
+version = "0.1.0"
+description = "MetaMerge - Local-first high-performance file & folder diff/merge tool"
+authors = ["mahorobalab"]
+license = "MIT"
+edition = "2021"
+
+[lib]
+name = "meta_merge_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rfd = "0.15"
+ignore = "0.4"
+rayon = "1.10"
+blake3 = "1.8"
+
+[dev-dependencies]
+tempfile = "3"

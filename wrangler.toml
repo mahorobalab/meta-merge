@@ -1,0 +1,14 @@
+name = "meta-merge"
+compatibility_date = "2026-10-12"
+
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+
+[observability]
+enabled = true
+
+[env.development]
+name = "meta-merge-development"
+
+[previews]
