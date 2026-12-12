@@ -36,12 +36,12 @@ export const APP_INFO: MetaMergeAppInfo = {
   name: 'MetaMerge',
   version: '0.1.0',
   tagline: {
-    en: 'Browser-native, zero-server file and folder diff & merge tool',
-    ja: 'ブラウザで動く、完全ローカル完結型のファイル＆フォルダー差分・マージツール',
+    en: 'Local-first, high-performance file & folder diff/merge tool (Desktop & Web)',
+    ja: '完全ローカル完結型の高速ファイル＆フォルダー差分・マージツール（デスクトップ＆Web対応）',
   },
   description: {
-    en: 'MetaMerge is a high-performance, local-first diff & merge utility running entirely inside modern web browsers. Designed with privacy and security at its core, your files and folders never leave your device.',
-    ja: 'MetaMerge は、モダンブラウザ上で完全にローカル動作する高機能な差分比較・マージツールです。ファイルやフォルダーの内容は外部サーバーへ一切送信されず、安全・セキュアに作業できます。',
+    en: 'MetaMerge is a high-performance, local-first diff & merge utility for Desktop (Tauri) and Web. Designed with privacy and security at its core, your files and folders never leave your device.',
+    ja: 'MetaMerge は、デスクトップ（Tauri）およびモダンブラウザ上で完全ローカル動作する高機能な差分比較・マージツールです。ファイルやフォルダーの内容は外部サーバーへ一切送信されず、安全・セキュアに作業できます。',
   },
   githubUrl: 'https://github.com/mahorobalab/meta-merge',
   license: 'MIT License',

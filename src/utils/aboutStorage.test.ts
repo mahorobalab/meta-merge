@@ -86,4 +86,17 @@ describe('aboutStorage', () => {
     expect(() => markAboutAsShown(errorStorage)).not.toThrow();
     expect(() => resetAboutShown(errorStorage)).not.toThrow();
   });
+
+  it('should return false automatically when running in Tauri runtime', () => {
+    const prevWindow = (globalThis as any).window;
+    (globalThis as any).window = {
+      __TAURI_INTERNALS__: { invoke: async () => null },
+      localStorage: mockStorage,
+    };
+    try {
+      expect(shouldShowAboutOnStartup()).toBe(false);
+    } finally {
+      (globalThis as any).window = prevWindow;
+    }
+  });
 });

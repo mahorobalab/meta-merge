@@ -1,3 +1,5 @@
+import { isTauriRuntime, isVsCodeRuntime } from '../core/platform';
+
 export const ABOUT_SHOWN_STORAGE_KEY = 'metamerge_about_shown';
 
 function getLocalStorage(): Storage | null {
@@ -13,6 +15,10 @@ function getLocalStorage(): Storage | null {
  */
 export function shouldShowAboutOnStartup(customStorage?: Storage | null): boolean {
   try {
+    // Do not auto-open the web onboarding About modal on Desktop (Tauri) or VS Code startup
+    if (customStorage === undefined && (isTauriRuntime() || isVsCodeRuntime())) {
+      return false;
+    }
     const storage = customStorage !== undefined ? customStorage : getLocalStorage();
     if (!storage) return false;
     return storage.getItem(ABOUT_SHOWN_STORAGE_KEY) !== 'true';

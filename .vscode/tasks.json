@@ -17,6 +17,13 @@
         }
       },
       "label": "npm: dev"
+    },
+    {
+      "type": "shell",
+      "label": "MetaMerge: Rust テスト (cargo test)",
+      "command": "cargo test --manifest-path src-tauri/Cargo.toml",
+      "group": "test",
+      "problemMatcher": []
     }
   ]
 }

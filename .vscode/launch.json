@@ -2,9 +2,19 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "type": "node",
+      "request": "launch",
+      "name": "MetaMerge: Tauri デスクトップ起動 (F5)",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "tauri:dev"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "internalConsoleOptions": "neverOpen"
+    },
+    {
       "type": "chrome",
       "request": "launch",
-      "name": "MetaMerge: Chrome でデバッグ起動 (F5)",
+      "name": "MetaMerge: Web (Chrome) でデバッグ起動",
       "url": "http://localhost:5173",
       "webRoot": "${workspaceFolder}",
       "preLaunchTask": "npm: dev",
@@ -13,7 +23,7 @@
     {
       "type": "msedge",
       "request": "launch",
-      "name": "MetaMerge: Edge でデバッグ起動",
+      "name": "MetaMerge: Web (Edge) でデバッグ起動",
       "url": "http://localhost:5173",
       "webRoot": "${workspaceFolder}",
       "preLaunchTask": "npm: dev",
