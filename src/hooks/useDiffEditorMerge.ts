@@ -24,10 +24,13 @@ export function useDiffEditorMerge({
   const { t } = useTranslation();
   const diffEditorRef = useRef<any>(null);
   const monacoRef = useRef<any>(null);
+  const fontCleanupRef = useRef<(() => void) | null>(null);
 
   // Safely reset DiffEditor model before unmounting to prevent Monaco assertion error
   useEffect(() => {
     return () => {
+      fontCleanupRef.current?.();
+      fontCleanupRef.current = null;
       if (diffEditorRef.current) {
         try {
           const editor = diffEditorRef.current;
@@ -347,8 +350,30 @@ export function useDiffEditorMerge({
   };
 
   // Monaco Editor mount callback
-  const handleEditorDidMount: DiffEditorProps['onMount'] = (editor) => {
+  const handleEditorDidMount: DiffEditorProps['onMount'] = (editor, monaco) => {
     diffEditorRef.current = editor;
+    monacoRef.current = monaco;
+
+    const handleFontsReady = () => {
+      try {
+        monaco.editor.remeasureFonts();
+      } catch {
+        // Ignore if Monaco is already disposed
+      }
+    };
+
+    fontCleanupRef.current?.();
+    if (typeof document !== 'undefined' && document.fonts) {
+      void document.fonts.ready.then(handleFontsReady);
+      document.fonts.addEventListener('loadingdone', handleFontsReady);
+      const timerId = window.setTimeout(handleFontsReady, 200);
+      fontCleanupRef.current = () => {
+        window.clearTimeout(timerId);
+        document.fonts.removeEventListener('loadingdone', handleFontsReady);
+      };
+    } else {
+      handleFontsReady();
+    }
 
     const originalEditor = editor.getOriginalEditor();
     const modifiedEditor = editor.getModifiedEditor();

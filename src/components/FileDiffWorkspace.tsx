@@ -142,6 +142,7 @@ export const FileDiffWorkspace: React.FC<FileDiffWorkspaceProps> = ({
               fontSize: fontSize ?? 13,
               lineHeight: lineHeight ?? 18,
               fontFamily: "'JetBrains Mono', Consolas, 'Courier New', monospace",
+              fontLigatures: false,
               minimap: { enabled: true },
               scrollBeyondLastLine: false,
               diffCodeLens: true,
