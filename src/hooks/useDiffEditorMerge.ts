@@ -329,24 +329,31 @@ export function useDiffEditorMerge({
     ed?.focus();
   }, [getActiveContextMenuEditor]);
 
-  // Monaco Editor beforeMount config
+  // Monaco Editor beforeMount config (keep syntax highlighting, disable noisy IDE diagnostics in diff view)
   const handleEditorBeforeMount: DiffEditorProps['beforeMount'] = (monaco) => {
     monacoRef.current = monaco;
     if (monaco?.languages?.typescript) {
       monaco.languages.typescript.javascriptDefaults?.setDiagnosticsOptions({
         noSemanticValidation: true,
-        noSyntaxValidation: false,
+        noSyntaxValidation: true,
+        noSuggestionDiagnostics: true,
       });
       monaco.languages.typescript.typescriptDefaults?.setDiagnosticsOptions({
         noSemanticValidation: true,
-        noSyntaxValidation: false,
+        noSyntaxValidation: true,
+        noSuggestionDiagnostics: true,
       });
       monaco.languages.typescript.typescriptDefaults?.setCompilerOptions({
         target: monaco.languages.typescript.ScriptTarget?.ESNext ?? 99,
+        jsx: monaco.languages.typescript.JsxEmit?.ReactJSX ?? 4,
         allowNonTextFiles: true,
         isolatedModules: true,
       });
     }
+    monaco?.languages?.json?.jsonDefaults?.setDiagnosticsOptions?.({ validate: false });
+    monaco?.languages?.css?.cssDefaults?.setOptions?.({ validate: false });
+    monaco?.languages?.css?.scssDefaults?.setOptions?.({ validate: false });
+    monaco?.languages?.css?.lessDefaults?.setOptions?.({ validate: false });
   };
 
   // Monaco Editor mount callback

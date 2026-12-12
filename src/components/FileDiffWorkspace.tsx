@@ -146,6 +146,7 @@ export const FileDiffWorkspace: React.FC<FileDiffWorkspaceProps> = ({
               minimap: { enabled: true },
               scrollBeyondLastLine: false,
               diffCodeLens: true,
+              renderValidationDecorations: 'off',
               contextmenu: false,
               mouseWheelZoom: false,
             }}
