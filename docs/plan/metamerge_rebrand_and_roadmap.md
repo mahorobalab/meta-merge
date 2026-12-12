@@ -62,10 +62,11 @@
 
 ```mermaid
 flowchart LR
-    P0["Phase 0\nweb-merge 切り離し\n& リブランド"] --> P1["Phase 1\nTauri v2 導入\n& Platform Adapter 層"]
-    P1 --> P2["Phase 2\nRust コアエンジン\n(metamerge-core)"]
-    P2 --> P3["Phase 3\nセマンティック比較\n(.metamerge.jsonc / CSV / AI)"]
-    P3 --> P4["Phase 4\n配布・CI/CD\n& VS Code 拡張展開"]
+    P0["Phase 0\nweb-merge 切り離し\n& リブランド ✅"] --> P1["Phase 1\nTauri v2 導入\n& Platform Adapter ✅"]
+    P1 --> P2["Phase 2\nRust 高速比較エンジン\n(多段階 BLAKE3) ✅"]
+    P2 --> P25["Phase 2.5\nWinMerge 再現度強化\n(設定/スクリプト/前処理/CLIプラグイン)"]
+    P25 --> P3["Phase 3\n次世代比較\n(セマンティック/CSV/Office/Wasm/AI)"]
+    P3 --> P4["Phase 4\n配布・CI/CD\n& VS Code 拡張本格化"]
 ```
 
 ---
@@ -152,37 +153,75 @@ flowchart LR
 
 ---
 
-### Phase 3: MetaMerge 独自のセマンティック比較（差別化機能）
+---
 
-爆速の比較基盤が完成した後に、以下の順で実装コストが低く実用インパクトが大きい機能から積み上げる。
+### Phase 2.5: WinMerge 再現度強化（設定・ビルトイン変換/前処理・外部 CLI プラグイン）
+
+セマンティック比較へ進む前に、WinMerge からの乗り換え障壁をなくすための実用機能と拡張基盤を固める。
+
+#### Phase 2.5a: 設定画面 MVP（完了 ✅）
+- [settings_design.md](./settings_design.md) に基づく 2 ペイン設定モーダル（一般 / 比較＞一般 / 比較＞フォルダー / エディター）、`localStorage` 永続化、JSON エクスポート／インポート、個別＆整合性ユニットテスト。
+
+#### Phase 2.5b: ビルトイン「エディタースクリプト」＆「比較前処理（PREDIFF）」
+Web / Desktop / VS Code すべてでゼロ依存・即動作する純粋関数モジュール＋ UI（右クリックメニュー・ツールバー・設定画面）を実装する。
+- **エディタースクリプト（選択範囲またはファイル全体に適用）**:
+  - `SortAscending` / `SortDescending`（行の昇順・降順ソート）
+  - `RemoveDuplicates` / `CountDuplicates`（重複行削除・重複カウント）
+  - `MakeUpper` / `MakeLower`（大文字・小文字変換）
+  - `InsertDatetime`（ISO8601 日時挿入）
+  - `PrettifyJSON`（JSON 整形＋キー順ソート整形）
+  - `UnescapeJavaProperties`（`\uXXXX` Unicode エスケープ解除）
+- **比較前処理フィルター（PREDIFF：比較判定前に正規化）**:
+  - `PrediffLineFilter`（正規表現による置換フィルター — 動的ノイズマスクの基盤）
+  - `IgnoreCommentsC`（`//...`, `/*...*/` コメント無視）
+  - `IgnoreColumns`（指定文字位置の列無視）
+  - `IgnoreFieldsComma` / `IgnoreFieldsTab`（CSV / TSV の指定列無視）
+  - `IgnoreLeadingLineNumbers`（行頭行番号無視）
+
+#### Phase 2.5c: 外部 CLI / スクリプト プラグイン機構（MVP）
+WinMerge の「展開（`unpack`）・前処理（`prediff`）・エディタ操作（`script`）」の設計思想を継承し、COM / DLL / `.sct` 互換を切り捨ててモダンなクロスプラットフォーム仕様で実装する。
+- **実行方式（MVP）**: Rust の `std::process::Command` による標準入出力パイプ（または `{file}` 引数）＋ `stderr` 回収。Python / Node.js / PowerShell / Shell スクリプト 1 枚や、既存の `jq` / `yq` / `pdftotext` / `curl` / `prettier` をそのままプラグイン化できる。
+- **ハイブリッド認識 & 遅延ロード**:
+  - サブフォルダに `plugin.json` があれば優先読込（起動時は軽量スキャンのみ、比較時に遅延実行）。
+  - `plugin.json` が無くても、命名規則（`unpack-xlsx.py`, `prediff-log.js`, `script-sort_lines.ps1` 等）＋拡張子から自動推論して即動作。
+- **設定画面「プラグイン」タブ**:
+  - ① ローカルプラグインフォルダパス設定（＋「フォルダを開く」＋「再スキャン」）
+  - ② GitHub リポジトリ URL 登録（`plugins/` 手動配置と `plugins/.installed/` 取得キャッシュを分離、有効/無効・手動更新・削除、外部 CLI にはセキュリティ警告）
+
+---
+
+### Phase 3: MetaMerge 独自の次世代比較（セマンティック・テーブル・Office・Wasm/AI）
+
+爆速の比較基盤と WinMerge 互換の土台が完成した後に、従来の Diff ツールを塗り替える差別化機能を積み上げる。
 
 #### Phase 3a: 構造化データ正規化・動的ノイズマスク & Sidecar 設定（`.metamerge.jsonc`）
 - **JSON / YAML / TOML 構造化比較**:
   - Rust（`serde_json`, `serde_yaml` / `toml`）でパースし、キーを再帰ソート・正規化して比較。キー順入替やインデント変更を「差分なし」とし、実質的な値の変更パスだけを抽出。
-- **正規表現による動的ノイズ自動マスク**:
-  - プリセット（ISO8601 タイムスタンプ、UUID、IP アドレス、Git ハッシュ等）およびユーザー定義正規表現で値をプレースホルダ置換してから比較（ログ・テスト出力・HTML 比較に強力）。
+- **正規表現による動的ノイズ自動マスク（プリセット）**:
+  - ワンクリックで ISO8601 タイムスタンプ、UUID、IP アドレス、Git ハッシュ等をプレースホルダ置換してから比較。
 - **Sidecar 設定ファイル（`.metamerge.jsonc`）**:
-  - MetaText Editor の `.metatext.jsonc` と同じ設計思想で、比較対象フォルダに置いた `.metamerge.jsonc` から「除外パターン」「マスクルール」「比較モード」「キー列指定」を自動読み込み・保存（元ファイルは一切汚さない）。
+  - MetaText Editor の `.metatext.jsonc` と同じ設計思想で、比較対象フォルダに置いた `.metamerge.jsonc` から「除外パターン」「前処理・マスクルール」「比較モード」「キー列指定」を自動読み込み・保存（元ファイルは一切汚さない）。
 
-#### Phase 3b: テーブル（CSV / TSV / JSONL）キー列指定・行順無視比較
-- Rust（`csv`, `serde_json`）で指定したプライマリキー（単一／複合キー）をハッシュマップ化し、行順が変わっていても同一レコードとして高速突合。
+#### Phase 3b: テーブル（CSV / TSV / JSONL）キー列指定・行アライメント比較
+- Rust（`csv`, `serde_json`, `similar`）で指定したプライマリキー（単一／複合キー）または行ハッシュによるアライメントを実行し、行の挿入・削除・順序変更があっても正確に突合。
 - 列順の入れ替え対応、特定列の比較除外（`updated_at` 等）、型・表記揺れの等価オプション（`1000` vs `1000.00`、`true` vs `1`、`NULL` vs 空文字）。
-- セル単位の差分ハイライトが可能なテーブル差分ビュー UI を追加。
+- 仮想スクロール対応のセル単位ハイライト・テーブル差分ビュー UI を実装（Phase 3c の Excel 比較と共通利用）。
 
-#### Phase 3c: モダン・プラグイン機構（ゼロコンフィグ CLI / スクリプト & Wasm + GitHub URL 導入）
-WinMerge の「展開（`unpack`）・前処理（`prediff`）・エディタ操作（`script`）」という優れた設計思想のみを継承し、Windows 専用のレガシー技術（COM / ActiveX DLL / `.sct`）互換は切り捨ててクロスプラットフォーム＆安全なモダン仕様で実装する。
+#### Phase 3c: 次世代 Office 比較（Excel / Word / PowerPoint — Office 本体不要・構造化 Diff）
+「Office ファイルは比較しづらい・ベタテキスト化すると見づらい」という従来の常識を覆す構造化比較を Rust で実現する。
+- **Excel（`.xlsx` / `.xls` / `.ods`）**:
+  - `calamine` で全シート・全セルの計算済み値を爆速取得し、必要に応じて `zip` + `quick-xml` で数式（`<f>`）・コメントも抽出。
+  - **シートタブ同期**: シートの追加・削除・変更をタブ上にバッジ表示して切替比較。
+  - **2 段階行アライメント＋セル単位差分**: 行ハッシュ＋`similar`（またはキー列指定）で行の挿入・削除に追従し、Phase 3b と共通の仮想スクロールテーブル UI 上で「値の変更」「数式の変更」を明確にハイライト（数万行クラスも 60fps 動作）。
+- **Word（`.docx`）**:
+  - `zip` + `quick-xml` で `word/document.xml`（およびヘッダー・フッター・コメント）から `<w:p>` / `<w:t>` / 表・テキストボックスを漏れなく高速抽出。
+  - ベタテキスト羅列ではなく、**見出し階層・段落・表構造を保った構造化アウトラインビュー**として比較（変更箇所の見出しジャンプ対応）。
+- **PowerPoint（`.pptx`）**:
+  - `zip` + `quick-xml` で `ppt/slides/slide*.xml` およびスピーカーノートをスライド番号単位で構造化抽出し、スライド単位の差分比較を提供。
+- **フォルダ比較とのシームレス連携**: フォルダ比較一覧から `.xlsx` / `.docx` / `.pptx` をダブルクリックするだけで、Excel/Word 未インストール環境でもミリ秒で構造化比較を開く。
 
-- **2 段階の実行フォーマット**:
-  1. **MVP（外部 CLI / スクリプト方式）**: `std::process::Command` による標準入出力パイプ（または `{file}` プレースホルダ引数）＋ `stderr` 回収。Python / Node.js / PowerShell / Shell スクリプト 1 枚や、既存の `jq`・`pdftotext` 等をそのままプラグイン化できる。
-  2. **エコシステム拡張（Wasm プラグイン方式: `extism` / `wasmtime` 等）**: 単一の `.wasm` ファイルで Windows / macOS / Linux / Web 共通動作かつサンドボックス実行を実現。
-- **ハイブリッド認識 & 遅延ロード（起動速度ゼロ劣化）**:
-  - **推奨形式（`plugin.json` マニフェスト）**: サブフォルダ内の `plugin.json`（名前・種別・対象拡張子・実行コマンド等）を起動時に軽量スキャンし、実際の実行は該当拡張子を比較する瞬間まで遅延ロードする。
-  - **ゼロコンフィグ（規約ベース）**: `plugin.json` が無くても、プラグインフォルダ直下のファイル名規約（例: `unpack-xlsx.py`, `prediff-log.js`, `script-sort_lines.ps1`）と拡張子（`.py` / `.js` / `.ps1` / `.sh` / `.exe` / `.wasm`）から種別・対象拡張子・ランナーを自動推論して即動作させる。
-- **シンプルな設定 UI & GitHub URL 導入**:
-  - 設定画面は **① ローカルプラグインパス設定**（デフォルトパス＋「フォルダを開く」＋「再スキャン」）と **② GitHub リポジトリ URL 登録**（`user/repo` / URL 追加、有効・無効、手動更新、削除）の 2 つに絞る。
-  - 内部保存先は `plugins/`（ユーザー手動配置）と `plugins/.installed/`（GitHub 取得キャッシュ）に分離し、外部 CLI 実行時のセキュリティ警告・自動取得は原則 `.wasm` 推奨とする。
-
-#### Phase 3d: AST ベース比較 & BYOK AI 差分サマリー（発展フェーズ）
+#### Phase 3d: Wasm プラグイン拡張・AST ベース比較 & BYOK AI 差分サマリー（発展フェーズ）
+- **Wasm プラグイン（`extism` / `wasmtime`）**: 単一 `.wasm` ファイルで Win / Mac / Linux / Web 共通かつ安全なサンドボックス実行を実現し、GitHub URL からのワンクリック導入を安全に開放。
 - **AST 比較**: `tree-sitter` を用いてコメント・フォーマット変更を無視したコード／SQL の意味的比較。
 - **BYOK AI 差分サマリーパネル**: ユーザー自身の API キー（Gemini / OpenAI）またはローカル LLM（Ollama 等）を使い、抽出した差分から「要点 3 行要約」「破壊的変更リスク」をサイドパネルに表示（開発者側のランニングコストゼロ）。
 
